@@ -128,3 +128,6 @@ alias gmt='command git mergetool'
 # tools
 alias art='php artisan'
 alias ci='composer ci'
+
+# Inventario de versiones de servidores ENS (SSH, solo lectura)
+alias ens-inventory='python3 /Users/rubensilvarodriguez/dev/www/ens-wyrko-es/scripts/ssh-inventory.py'

@@ -1,5 +1,5 @@
 {
-  "lastChangelogVersion": "1.6.0",
+  "lastChangelogVersion": "1.7.0",
   "defaultProvider": "openai-codex",
   "defaultModel": "gpt-6.1-sol",
   "defaultThinkingLevel": "medium",
@@ -11,7 +11,6 @@
     "opencode-go/deepseek-v4.1-flash": "max",
     "opencode-go/claude-haiku-5-5": "xhigh"
   },
-  "showCacheMissNotices": true,
   "defaultTools": [
     "+codemode"
   ],
@@ -66,5 +65,11 @@
   ],
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-gpt-search@1.1.0\",\"scope\":\"user\"}": "1.1.0"
+  },
+  "notices": {
+    "cacheMisses": true,
+    "cacheWarming": true,
+    "compactionCosts": true,
+    "reasoningDrops": true
   }
 }
