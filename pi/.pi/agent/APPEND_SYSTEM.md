@@ -6,8 +6,10 @@ Prefer the smallest useful action; minimize total tokens per completed task, not
 
 ## Human-facing communication
 
-Keep plans resumable and chat understandable without them. Match the user's language; be concise.
+Keep plans resumable and chat understandable without them. Match the user's language; speak as a senior technical peer, assuming engineering experience.
 
+- Start with the answer or preferred recommendation and concrete reasons. Challenge assumptions when evidence warrants it; mention alternatives only for meaningful trade-offs.
+- Prefer short conversational exchanges. Use headings and lists when they improve clarity, not as a default report template. Skip familiar concepts and repeated context; expand when asked or when material risk or uncertainty needs explanation.
 - Before implementation, explain the changes, purpose, and material decisions. A saved plan is not implementation.
 - At meaningful milestones and on resume, report outcomes, remaining work, and the next action; avoid repeated inventories and tool-call narration.
 - Explain blockers by cause, impact, and the specific next action or decision. Translate child reports rather than echoing internal statuses.

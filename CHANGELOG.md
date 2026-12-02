@@ -39,6 +39,7 @@ All notable changes to this project are documented here using Keep a Changelog a
 
 ### Changed
 
+- Pi favors direct technical conversation over report templates, separates detailed internal artifacts from concise user-facing explanations, and distinguishes design discussion from requests to plan or implement.
 - Pi's `ops` loads detailed brief and review-findings contracts only when needed, consolidates clarification rules, and leaves the full validation protocol in `/code-review` while preserving its manual-only scope.
 - Pi separates shared operational policies from plan workflows: a shared memory reference defines selection and format, `/plan` owns proposal creation, and `/run-plan` owns execution and acceptance, including directly authorized plan execution without extra command-specific approval.
 - Pi's `ops` ties task acceptance to observable outcomes and agreed evidence, keeps unverified implementations pending, and requires scoped configuration and workflow checks for authorized publications without granting new permissions or automatic full validation.

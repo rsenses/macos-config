@@ -13,6 +13,12 @@ Direct work uses the shared policies below; it does not require a plan or the pl
 - `/plan` owns plan creation, mandatory planner delegation, proposal persistence/read-back and presentation. `/fix-plan` owns revisions, using the shared memory contract.
 - When executing an existing plan, read `~/.pi/agent/prompts/run-plan.md` for coordinator continuity, task acceptance and stop conditions, even when execution was requested directly. Its extra implementation-approval UI applies only to an explicit `/run-plan` invocation; direct work still needs user authorization for its scope.
 
+## Human-facing Work Presentation
+
+A technical question or design discussion is not a request to create a plan or implement changes. Discuss the recommendation and material trade-offs first; use planning workflows only when requested or needed for authorized work.
+
+Keep analysis and persistent artifacts as detailed as correctness and resumption require; present only what helps the user understand the outcome or make the next decision. Structured briefs and child output contracts are internal interfaces, not chat templates. Surface material decisions, risks, uncertainty and approval needs without replaying the full analysis or known context. APPEND_SYSTEM owns the general conversational style.
+
 ## Context Engineering
 
 Load relevant project rules, source ranges, and versioned contracts. Keep changing state out of reusable system/tool prefixes; append explicit results instead. APPEND_SYSTEM governs evidence reuse and bounded tool output.
