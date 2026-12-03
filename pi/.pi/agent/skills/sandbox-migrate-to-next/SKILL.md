@@ -1,6 +1,6 @@
 ---
 name: sandbox-migrate-to-next
-description: "Use when migrating a Cloudflare Sandbox app from stable @cloudflare/sandbox to @cloudflare/sandbox@next (SDK 1.0 preview). For apps already on the preview, use sandbox-next."
+description: Migrate Cloudflare Sandbox apps from stable @cloudflare/sandbox to @cloudflare/sandbox@next (SDK 1.0 preview). Use sandbox-next for apps already on the preview.
 ---
 
 # Migrate stable → Sandbox SDK 1.0 preview (`@next`)
@@ -183,3 +183,7 @@ Then day-to-day work uses **`sandbox-next`**.
 - Keeping pre-cutover process/terminal IDs after deploy  
 - Forcing production cutover without user agreement  
 - Putting live secrets in `setEnvVars` / launch `env`  
+
+## Skill feedback
+
+If the user reports that this skill gave incorrect or outdated guidance, or is missing information, read [references/skill-feedback.md](references/skill-feedback.md).

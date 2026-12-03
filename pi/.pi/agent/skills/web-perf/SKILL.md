@@ -1,6 +1,6 @@
 ---
 name: web-perf
-description: "Use when auditing, diagnosing, or optimizing website loading or interaction performance, Core Web Vitals, or Lighthouse performance scores."
+description: Audit, diagnose, or optimize website loading and interaction performance, Core Web Vitals, and Lighthouse performance scores.
 ---
 
 # Web Performance Audit
@@ -199,3 +199,7 @@ Present findings as:
 2. **Top Issues** - Prioritized list of problems with estimated impact (high/medium/low)
 3. **Recommendations** - Specific, actionable fixes with code snippets or config changes
 4. **Codebase Findings** - Framework/bundler detected, optimization opportunities (omit if no codebase access)
+
+## Skill feedback
+
+If the user reports that this skill gave incorrect or outdated guidance, or is missing information, read [references/skill-feedback.md](references/skill-feedback.md).

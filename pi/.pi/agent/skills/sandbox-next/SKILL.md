@@ -1,6 +1,6 @@
 ---
 name: sandbox-next
-description: "Use when building or maintaining Cloudflare Sandbox apps already on @cloudflare/sandbox@next (SDK 1.0 preview). For migrations from the stable package, use sandbox-migrate-to-next."
+description: Build or maintain Cloudflare Sandbox apps on @cloudflare/sandbox@next (SDK 1.0 preview). Use sandbox-migrate-to-next when porting a stable app.
 ---
 
 # Sandbox SDK — `@next` (1.0 preview)
@@ -90,3 +90,7 @@ Fetch the page before implementing. Installed `@next` types win over guesses.
 - Typecheck against installed `@next` types  
 - No live secrets in sandbox env  
 - Production preview hostnames need wildcard DNS on a custom domain when using those URL patterns  
+
+## Skill feedback
+
+If the user reports that this skill gave incorrect or outdated guidance, or is missing information, read [references/skill-feedback.md](references/skill-feedback.md).

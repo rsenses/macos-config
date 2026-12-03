@@ -1,6 +1,6 @@
 ---
 name: cloudflare-one-migrations
-description: "Use when assessing or planning a migration from another vendor's VPN, SWG, or SASE platform to Cloudflare One, including policy mapping, parity gaps, and rollout."
+description: Assess and plan migrations from existing VPN, SWG, or SASE platforms to Cloudflare One, including policy mapping, parity gaps, and rollout.
 ---
 
 # Cloudflare One Migrations
@@ -108,3 +108,7 @@ Pilot plan:
 Validation:
 Rollback:
 ```
+
+## Skill feedback
+
+If the user reports that this skill gave incorrect or outdated guidance, or is missing information, read [references/skill-feedback.md](references/skill-feedback.md).
