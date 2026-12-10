@@ -365,7 +365,7 @@ test('actual extension loading, allowlists, protocol, usage and failure hook', {
     const MODELS = {
       scout: fakeModel('openai-codex/gpt-6.1-terra'),             // scout frontmatter
       deepseek: fakeModel('opencode-go/deepseek-v4.1-flash', {max:'max'}), // additional fixture model, not an agent assignment
-      museEmber: fakeModel('opencode-go/muse-ember-1.1-free'),     // researcher frontmatter
+      museEmber: fakeModel('opencode-go/muse-ember-1.1-free', {max:'max'}), // researcher/scout frontmatter
       glm: fakeModel('opencode-go/glm-5.3-flash'),                 // additional fixture model, not an agent assignment
       luna: fakeModel('openai-codex/gpt-5.6-luna', {max:'max'}),   // scoped-model fixture
       roleLuna: fakeModel('openai-codex/gpt-6-luna', {max:'max'}), // additional fixture model with max support
