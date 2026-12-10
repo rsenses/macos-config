@@ -6,9 +6,9 @@
   "modelThinkingLevels": {
     "openai-codex/gpt-6-luna": "xhigh",
     "openai-codex/gpt-6.1-sol": "medium",
-    "openai-codex/gpt-6.2-sol": "medium",
     "openai-codex/gpt-6.1-terra": "medium",
     "opencode-go/deepseek-v4.1-flash": "max",
+    "opencode-go/muse-ember-1.1-free": "max",
     "opencode-go/claude-haiku-5-5": "xhigh"
   },
   "defaultTools": [
@@ -28,7 +28,8 @@
     "openai-codex/gpt-6.1-sol",
     "openai-codex/gpt-6.1-terra",
     "opencode-go/claude-haiku-5-5",
-    "openai-codex/gpt-6.2-sol"
+    "openai-codex/gpt-6.2-sol",
+    "opencode-go/muse-ember-1.1-free"
   ],
   "enableInstallTelemetry": false,
   "compaction": {
@@ -38,6 +39,9 @@
         "reserveTokens": 910000
       },
       "opencode-go/deepseek-v4.1-flash": {
+        "reserveTokens": 750000
+      },
+      "opencode-go/muse-ember-1.1-free": {
         "reserveTokens": 750000
       },
       "openai-codex/gpt-6.1-sol": {

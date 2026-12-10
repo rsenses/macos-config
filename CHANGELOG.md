@@ -73,6 +73,7 @@ All notable changes to this project are documented here using Keep a Changelog a
 - Pi reports significant prompt-cache misses (`showCacheMissNotices`) so cache behaviour can be measured.
 - The plan footer line is now the only plan UI: the widget above the prompt input is gone, so no plan title or status is rendered there.
 - The planner approval dialog now shows the coordinator's suggestion instead of a bare model list: the optional planner-only `subagent` argument `profileReason` carries the concrete justification, the dialog leads with `recommended <level>: <reason>` and marks that option `Approve <level> (recommended)`. Every other level stays selectable and cancel stays last; the dialog was and remains mandatory for planner launches.
+- Pi's `researcher` subagent now uses `opencode-go/muse-ember-1.1-free` at `high` thinking instead of `opencode-go/kimi-k3.1-pro`.
 
 ### Removed
 
