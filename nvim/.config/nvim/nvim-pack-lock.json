@@ -56,6 +56,10 @@
     "tiny-cmdline.nvim": {
       "rev": "b6bb66ee46421b7965cbc961c9fae89310a87bd1",
       "src": "https://github.com/rachartier/tiny-cmdline.nvim"
+    },
+    "zdiff.nvim": {
+      "rev": "2fed32c25c99be11b743f5c984f482e974d8ecf8",
+      "src": "https://github.com/martindur/zdiff.nvim"
     }
   }
 }

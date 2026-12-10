@@ -152,7 +152,7 @@ height = "90%"
 [[keys.command]]
 key = ["prefix+e", "cmd+e"]
 type = "pane"
-command = "nvim -c 'CodeDiff --exit-on-close'"
+command = "nvim -c 'Zdiff' -c 'nnoremap <buffer> q <cmd>qa<CR>'"
 
 # Open worktrunk's default-branch switch/create picker:
 [[keys.command]]

@@ -17,10 +17,8 @@ vim.keymap.set({ 'n', 'v' }, '<leader>y', [["+y]], { desc = '[Y]ank to clipboard
 vim.keymap.set('n', '<leader>yf', function()
   require('custom.references').copy_reference(false, false)
 end, { desc = 'Copy file reference' })
-vim.keymap.set('x', '<leader>yf', ":<C-u>lua require('custom.references').copy_reference(false, true)<CR>",
-  { desc = 'Copy selected line range reference' })
-vim.keymap.set('x', '<leader>cc', ":<C-u>lua require('custom.references').copy_codeblock()<CR>",
-  { desc = 'Copy selected lines as Markdown' })
+vim.keymap.set('x', '<leader>yf', ":<C-u>lua require('custom.references').copy_reference(false, true)<CR>", { desc = 'Copy selected line range reference' })
+vim.keymap.set('x', '<leader>cc', ":<C-u>lua require('custom.references').copy_codeblock()<CR>", { desc = 'Copy selected lines as Markdown' })
 
 -- surround
 vim.keymap.set('x', '(', 'c(<ESC>pa)')
@@ -101,3 +99,41 @@ vim.keymap.set('n', '<leader><leader>', ':find ', { desc = 'Find files' })
 -- switch between recent buffers
 vim.keymap.set('n', '<leader>,', ':b ', { desc = 'List buffers' })
 vim.keymap.set('n', '<leader><Tab>', '<C-^>', { desc = 'Last buffer' })
+
+-- Zdiff
+vim.keymap.set('n', '<leader>zd', '<cmd>Zdiff<cr>', { desc = 'Zdiff (uncommitted)' })
+vim.keymap.set('n', '<leader>zD', '<cmd>Zdiff main<cr>', { desc = 'Zdiff (vs main)' })
+
+-- Pack
+-- CLEAN Pack UNUSED PLUGINS
+local function pack_clean()
+  local active_plugins = {}
+  local unused_plugins = {}
+
+  for _, plugin in ipairs(vim.pack.get()) do
+    active_plugins[plugin.spec.name] = plugin.active
+  end
+
+  for _, plugin in ipairs(vim.pack.get()) do
+    if not active_plugins[plugin.spec.name] then
+      table.insert(unused_plugins, plugin.spec.name)
+    end
+  end
+
+  if #unused_plugins == 0 then
+    print 'No unused plugins.'
+    return
+  end
+
+  local choice = vim.fn.confirm('Remove unused plugins?', '&Yes\n&No', 2)
+  if choice == 1 then
+    vim.pack.del(unused_plugins)
+  end
+end
+
+vim.keymap.set('n', '<leader>pc', pack_clean, { desc = 'Clean plugins' })
+
+-- update packs
+vim.keymap.set('n', '<leader>pu', function()
+  vim.pack.update()
+end, { desc = 'Update plugins' })

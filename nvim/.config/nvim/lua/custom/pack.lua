@@ -31,7 +31,6 @@ vim.pack.add({
   'https://github.com/mistweaverco/kulala.nvim',
   'https://github.com/MeanderingProgrammer/render-markdown.nvim',
   'https://github.com/neovim/nvim-lspconfig',
-  'https://github.com/esmuellert/codediff.nvim',
   'https://github.com/MattiasMTS/pjollrig.nvim',
   'https://github.com/nvim-mini/mini.nvim',
   {
@@ -50,6 +49,7 @@ vim.pack.add({
   'https://github.com/rachartier/tiny-cmdline.nvim',
   'https://github.com/kevinhwang91/nvim-hlslens',
   -- 'https://github.com/abecodes/tabout.nvim',
+  'https://github.com/martindur/zdiff.nvim',
 }, {
   confirm = false,
   load = true,
@@ -105,7 +105,6 @@ require('kulala').setup {
 -- END KULALA
 
 require 'custom.mini'
-require 'custom.codediff'
 require 'custom.pjollrig'
 
 -- OIL
@@ -164,36 +163,3 @@ require('supermaven-nvim').setup {
 -- END SUPERMAVEN
 
 require 'custom.treesitter'
-
--- CLEAN Pack UNUSED PLUGINS
-local function pack_clean()
-  local active_plugins = {}
-  local unused_plugins = {}
-
-  for _, plugin in ipairs(vim.pack.get()) do
-    active_plugins[plugin.spec.name] = plugin.active
-  end
-
-  for _, plugin in ipairs(vim.pack.get()) do
-    if not active_plugins[plugin.spec.name] then
-      table.insert(unused_plugins, plugin.spec.name)
-    end
-  end
-
-  if #unused_plugins == 0 then
-    print 'No unused plugins.'
-    return
-  end
-
-  local choice = vim.fn.confirm('Remove unused plugins?', '&Yes\n&No', 2)
-  if choice == 1 then
-    vim.pack.del(unused_plugins)
-  end
-end
-
-vim.keymap.set('n', '<leader>pc', pack_clean, { desc = 'Clean plugins' })
-
--- update packs
-vim.keymap.set('n', '<leader>pu', function()
-  vim.pack.update()
-end, { desc = 'Update plugins' })
