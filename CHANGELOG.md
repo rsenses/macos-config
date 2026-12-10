@@ -20,6 +20,7 @@ All notable changes to this project are documented here using Keep a Changelog a
 
 ### Fixed
 
+- Neovim's experimental UI2 uses `messagesopt` for its five-second message timeout, fixing startup on Neovim 0.13.
 - Pi's `ops` distinguishes one-task worker stops from coordinator continuity: authorized, dependency-ready work continues past milestones and isolated blockers without expanding scope or bypassing approval gates.
 - Herdr opens LazyGit with `prefix+shift+g` or `cmd+shift+g`, and Herdr app with `cmd+shift+g`; `prefix+l` and `cmd+l` focus the pane to the right instead.
 - Pi's domain clarification consistently uses the project's established glossary; `CONTEXT.md` remains the default when none exists.

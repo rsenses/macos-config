@@ -40,6 +40,7 @@ elseif vim.fn.has 'linux' == 1 then
 end
 
 -- Experimental UI2: floating cmdline and messages
+vim.opt.messagesopt:append 'timeout:5000'
 require('vim._core.ui2').enable {
   msg = {
     targets = {
@@ -70,7 +71,7 @@ require('vim._core.ui2').enable {
       wmsg = 'msg',
       typed_cmd = 'cmd',
     },
-    msg = { height = 0.3, timeout = 5000 },
+    msg = { height = 0.3 },
     pager = { height = 0.5 },
   },
 }
