@@ -28,14 +28,6 @@ vim.diagnostic.config {
   underline = true,
   update_in_insert = false,
   severity_sort = true,
-  status = {
-    format = {
-      [sev.ERROR] = '󰅚',
-      [sev.WARN] = '󰀪',
-      [sev.INFO] = '',
-      [sev.HINT] = '󰌶',
-    },
-  },
   float = {
     border = 'rounded',
     source = true,

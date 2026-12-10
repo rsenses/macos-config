@@ -18,8 +18,8 @@ local modes = {
 }
 
 function _G.statusline()
-  local diag = #vim.diagnostic.get(0)
-  return string.format(' %s | %%f%%m %%= diag:%d | %%l:%%c ', modes[vim.fn.mode()] or vim.fn.mode(), diag)
+  local diag = vim.diagnostic.status()
+  return string.format(' %s | %%f%%m %%= %s | %%l:%%c ', modes[vim.fn.mode()] or vim.fn.mode(), diag)
 end
 
 opt.laststatus = 3
@@ -30,6 +30,7 @@ opt.cmdheight = 0
 opt.number = true -- But show the actual number for the line we're on
 opt.relativenumber = true -- Show line numbers
 opt.scrolloff = 999 -- Make it so there the cursor is always in the middle
+opt.scrolloffpad = 1 -- Keep the cursor centered even at the end of the file
 
 -- Tabbing / Indentation
 -- opt.wrap = false

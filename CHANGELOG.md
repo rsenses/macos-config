@@ -20,6 +20,7 @@ All notable changes to this project are documented here using Keep a Changelog a
 
 ### Fixed
 
+- Neovim diagnostics use the 0.13-compatible sign configuration instead of the removed severity-table status formatter.
 - Neovim's experimental UI2 uses `messagesopt` for its five-second message timeout, fixing startup on Neovim 0.13.
 - Pi's `ops` distinguishes one-task worker stops from coordinator continuity: authorized, dependency-ready work continues past milestones and isolated blockers without expanding scope or bypassing approval gates.
 - Herdr opens LazyGit with `prefix+shift+g` or `cmd+shift+g`, and Herdr app with `cmd+shift+g`; `prefix+l` and `cmd+l` focus the pane to the right instead.
@@ -40,6 +41,7 @@ All notable changes to this project are documented here using Keep a Changelog a
 
 ### Changed
 
+- Neovim keeps the cursor centered at the end of files, shows diagnostic counts by severity in the statusline, and uses native Lua callbacks for file finding and the current yank-highlight API.
 - Pi favors direct technical conversation over report templates, separates detailed internal artifacts from concise user-facing explanations, and distinguishes design discussion from requests to plan or implement.
 - Pi's `ops` loads detailed brief and review-findings contracts only when needed, consolidates clarification rules, and leaves the full validation protocol in `/code-review` while preserving its manual-only scope.
 - Pi separates shared operational policies from plan workflows: a shared memory reference defines selection and format, `/plan` owns proposal creation, and `/run-plan` owns execution and acceptance, including directly authorized plan execution without extra command-specific approval.

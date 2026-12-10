@@ -44,8 +44,7 @@ function M.clear_cache()
 end
 
 function M.setup()
-  _G.MyFind = M
-  vim.o.findfunc = 'v:lua.MyFind.rg_find_files'
+  vim.o.findfunc = M.rg_find_files
 
   local group = vim.api.nvim_create_augroup('CustomFindCache', { clear = true })
 

@@ -28,7 +28,7 @@ vim.api.nvim_create_autocmd('FileType', {
 -- highlight yank
 vim.api.nvim_create_autocmd('TextYankPost', {
   callback = function()
-    vim.highlight.on_yank()
+    vim.hl.hl_op()
   end,
 })
 
@@ -132,11 +132,11 @@ vim.api.nvim_create_autocmd('LspAttach', {
 })
 
 -- Detect changes made outside Neovim, including by agents in another pane.
-vim.api.nvim_create_autocmd({ 'FocusGained', 'BufEnter', 'CursorHold' }, {
-  group = vim.api.nvim_create_augroup('CheckExternalChanges', { clear = true }),
-  callback = function()
-    if vim.fn.mode() == 'n' and vim.fn.getcmdwintype() == '' then
-      vim.cmd.checktime()
-    end
-  end,
-})
+-- vim.api.nvim_create_autocmd({ 'FocusGained', 'BufEnter', 'CursorHold' }, {
+--   group = vim.api.nvim_create_augroup('CheckExternalChanges', { clear = true }),
+--   callback = function()
+--     if vim.fn.mode() == 'n' and vim.fn.getcmdwintype() == '' then
+--       vim.cmd.checktime()
+--     end
+--   end,
+-- })
