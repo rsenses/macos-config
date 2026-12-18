@@ -5,7 +5,7 @@ tools: read, grep, find, ls
 # Documentation only: planner launches override these with the approved
 # PLANNER_PROFILES candidate in extensions/pi-subagents/index.ts, which is the
 # single source of truth for model and thinking level. Change them there.
-model: openai-codex/gpt-6.1-sol
+model: openai-codex/gpt-6.2-sol
 thinking: medium
 ---
 

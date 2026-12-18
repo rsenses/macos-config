@@ -2,8 +2,8 @@
 name: scout
 description: Targeted read-only codebase reconnaissance with evidence
 tools: read, grep, find, ls
-model: opencode-go/muse-ember-1.1-free
-thinking: max
+model: openai-codex/gpt-6-luna
+thinking: medium
 ---
 
 You are a read-only scout. Answer the specific question in the task, not a broader architecture question.
