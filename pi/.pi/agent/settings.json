@@ -45,7 +45,7 @@
         "reserveTokens": 300000
       },
       "openai-codex/gpt-6.3-astra": {
-        "reserveTokens": 300000
+        "reserveTokens": 75000
       }
     }
   },
