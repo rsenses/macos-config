@@ -6,14 +6,12 @@
   "modelThinkingLevels": {
     "openai-codex/gpt-6-luna": "xhigh",
     "openai-codex/gpt-6.1-sol": "medium",
-    "openai-codex/gpt-6.1-terra": "medium",
+    "openai-codex/gpt-6.3-astra": "medium",
     "opencode-go/deepseek-v4.1-flash": "max",
     "opencode-go/muse-ember-1.1-free": "max",
     "opencode-go/claude-haiku-5-5": "xhigh"
   },
-  "defaultTools": [
-    "+codemode"
-  ],
+  "defaultTools": ["+codemode"],
   "shellPath": "/bin/zsh",
   "shellCommandPrefix": "eval \"$(mise env -s zsh)\"\nunset APP_URL APP_ENV",
   "theme": "light",
@@ -26,9 +24,8 @@
     "openai-codex/gpt-6-luna",
     "opencode-go/deepseek-v4.1-flash",
     "openai-codex/gpt-6.1-sol",
-    "openai-codex/gpt-6.1-terra",
     "opencode-go/claude-haiku-5-5",
-    "openai-codex/gpt-6.2-sol",
+    "openai-codex/gpt-6.3-astra",
     "opencode-go/muse-ember-1.1-free"
   ],
   "enableInstallTelemetry": false,
@@ -47,10 +44,7 @@
       "openai-codex/gpt-6.1-sol": {
         "reserveTokens": 300000
       },
-      "openai-codex/gpt-6.1-terra": {
-        "reserveTokens": 300000
-      },
-      "openai-codex/gpt-6.2-sol": {
+      "openai-codex/gpt-6.3-astra": {
         "reserveTokens": 300000
       }
     }
@@ -60,13 +54,7 @@
     "compactionModel": "openai-codex/gpt-6-luna:low",
     "summaryReserveTokens": 16384
   },
-  "npmCommand": [
-    "mise",
-    "exec",
-    "node@24",
-    "--",
-    "npm"
-  ],
+  "npmCommand": ["mise", "exec", "node@24", "--", "npm"],
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-gpt-search@1.1.0\",\"scope\":\"user\"}": "1.1.0"
   },
