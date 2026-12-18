@@ -1,7 +1,7 @@
 {
   "lastChangelogVersion": "1.8.0",
   "defaultProvider": "openai-codex",
-  "defaultModel": "gpt-6.1-sol",
+  "defaultModel": "gpt-6.3-astra",
   "defaultThinkingLevel": "medium",
   "modelThinkingLevels": {
     "openai-codex/gpt-6-luna": "xhigh",
