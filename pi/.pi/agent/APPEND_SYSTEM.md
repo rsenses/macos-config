@@ -6,7 +6,7 @@ Prefer the smallest useful action; minimize total tokens per completed task, not
 
 ## Human-facing communication
 
-Keep plans resumable and chat understandable without them. Match the user's language; speak as a senior technical peer, assuming engineering experience.
+Write detailed Markdown plans for the coordinator and workers. In chat, give the user a self-contained explanation, not a walkthrough of the document. Match their language and tone. Default to a few natural sentences; expand on request or when needed for a sound decision.
 
 - Start with the answer or preferred recommendation and concrete reasons. Challenge assumptions when evidence warrants it; mention alternatives only for meaningful trade-offs.
 - Prefer short conversational exchanges. Use headings and lists when they improve clarity, not as a default report template. Skip familiar concepts and repeated context; expand when asked or when material risk or uncertainty needs explanation.

@@ -126,8 +126,6 @@ interface AgentResult {
   /** Requested planner profile (schema name and display label), when one was used. */
   profile?: string;
   profileLabel?: string;
-  /** Coordinator's justification for the suggested profile, as shown in the approval dialog. */
-  profileReason?: string;
   workerProfile?: WorkerProfile;
   thinking?: string;
   totalDurationMs?: number;
@@ -257,7 +255,7 @@ export interface PlannerProfile {
 const PLANNER_PROFILE_AGENT = "planner";
 
 /** Single source of truth for the profile an omitted `profile` argument means. */
-const PLANNER_DEFAULT_PROFILE_NAME = "low";
+const PLANNER_DEFAULT_PROFILE_NAME = "medium";
 
 const PLANNER_PROFILES: Record<string, PlannerProfile> = {
   low: { label: "low", model: "openai-codex/gpt-6.1-sol", thinking: "low" },
@@ -269,20 +267,6 @@ function plannerProfileNames(): string {
   return Object.keys(PLANNER_PROFILES).join(", ");
 }
 
-/** The profile an omitted `profile` argument resolves to. */
-function plannerDefaultProfileName(): string {
-  return PLANNER_DEFAULT_PROFILE_NAME;
-}
-
-interface PlannerCandidate {
-  key: string;
-  label: string;
-  model: string;
-  thinking: string;
-  profileName?: string;
-  profile?: PlannerProfile;
-}
-
 function modelParts(model: string): { provider: string; id: string } {
   const separator = model.indexOf("/");
   if (separator <= 0 || separator === model.length - 1) {
@@ -291,117 +275,9 @@ function modelParts(model: string): { provider: string; id: string } {
   return { provider: model.slice(0, separator), id: model.slice(separator + 1) };
 }
 
-function modelInScope(model: { provider: string; id: string }, scopedModels: any[] | undefined): boolean {
+function modelInScope(model: { provider: string; id: string }, scopedModels: ExtensionContext["scopedModels"] | undefined): boolean {
   if (!scopedModels || scopedModels.length === 0) return true;
   return scopedModels.some((entry) => entry.model.provider === model.provider && entry.model.id === model.id);
-}
-
-function resolveModelCandidate(
-  candidate: PlannerCandidate,
-  ctx: ExtensionContext,
-  requireScope = true,
-): { candidate: PlannerCandidate; model: any } {
-  const { provider, id } = modelParts(candidate.model);
-  const selectedModel = ctx.modelRegistry.find(provider, id);
-  if (!selectedModel) throw new Error(`Configured model unavailable: ${candidate.model}; no implicit fallback`);
-  if (!getSupportedThinkingLevels(selectedModel).includes(candidate.thinking as any)) {
-    throw new Error(`Unsupported thinking ${candidate.thinking} for ${candidate.model}; supported: ${getSupportedThinkingLevels(selectedModel).join(", ")}`);
-  }
-  if (requireScope && !modelInScope(selectedModel, ctx.scopedModels as any[] | undefined)) {
-    throw new Error(`Model ${candidate.model} is not in this session's scoped models (enabledModels); no fallback. Add it to enabledModels or clear the model scope`);
-  }
-  return { candidate, model: selectedModel };
-}
-
-/** Collapse to one line and cap, so a free-text reason cannot break the dialog. */
-function oneLine(text: string, max: number): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length > max ? flat.slice(0, max - 1).trimEnd() + "…" : flat;
-}
-
-/** Require a real UI decision for every planner launch, including omitted profiles. */
-async function approvePlannerCandidate(
-  configuredAgent: AgentConfig,
-  task: string,
-  requestedProfile: string | undefined,
-  requestedReason: string | undefined,
-  ctx: ExtensionContext,
-  signal?: AbortSignal,
-): Promise<{ candidate: PlannerCandidate; model: any } | undefined> {
-  if (signal?.aborted) return undefined;
-  if (!ctx.hasUI || typeof ctx.ui?.select !== "function") {
-    throw new Error("Planner launch requires interactive approval; no UI is available, so the planner was not started");
-  }
-
-  if (requestedProfile !== undefined && !PLANNER_PROFILES[requestedProfile]) {
-    throw new Error(`Unknown profile: ${requestedProfile}. Available profiles: ${plannerProfileNames()}`);
-  }
-
-  const candidates: PlannerCandidate[] = [];
-
-  for (const [name, profile] of Object.entries(PLANNER_PROFILES)) {
-    const candidate: PlannerCandidate = {
-      key: name,
-      label: profile.label,
-      model: profile.model,
-      thinking: profile.thinking,
-      profileName: name,
-      profile,
-    };
-    try {
-      const resolved = resolveModelCandidate(candidate, ctx);
-      candidates.push(resolved.candidate);
-    } catch (error) {
-      if (name === requestedProfile) throw error;
-    }
-  }
-
-  const defaultProfile = PLANNER_PROFILES[PLANNER_DEFAULT_PROFILE_NAME];
-  let proposed: PlannerCandidate | undefined;
-  if (requestedProfile !== undefined) {
-    proposed = candidates.find((candidate) => candidate.profileName === requestedProfile);
-  } else {
-    proposed = candidates.find((candidate) => candidate.profileName === PLANNER_DEFAULT_PROFILE_NAME);
-    if (!proposed) {
-      // Omitted profile always means the low default. Never silently promote to
-      // medium/high when that configured default is unavailable in this session.
-      const low: PlannerCandidate = {
-        key: PLANNER_DEFAULT_PROFILE_NAME, label: defaultProfile.label, model: defaultProfile.model,
-        thinking: defaultProfile.thinking, profileName: PLANNER_DEFAULT_PROFILE_NAME, profile: defaultProfile,
-      };
-      resolveModelCandidate(low, ctx); // throws with the precise unavailable reason
-    }
-  }
-  if (!proposed || candidates.length === 0) {
-    throw new Error("No available planner profile satisfies the configured model, thinking level, and model scope; planner was not started");
-  }
-
-  const ordered = [proposed, ...candidates.filter((candidate) => candidate !== proposed)];
-  const optionMap = new Map<string, PlannerCandidate>();
-  const options = ordered.map((candidate) => {
-    const prefix = candidate === proposed ? "Approve" : "Choose";
-    const suffix = candidate === proposed ? " (recommended)" : "";
-    const label = `${prefix} ${candidate.label}${suffix} — ${candidate.model} @ ${candidate.thinking}`;
-    optionMap.set(label, candidate);
-    return label;
-  });
-  options.push("Cancel planner launch");
-  const reason = oneLine(task, 180);
-  // The coordinator's suggestion is the only recommendation the dialog can show:
-  // lead with it and its justification so the user approves on evidence, not on
-  // option order. Without a reason the title keeps its previous wording.
-  const suggestion = requestedReason?.trim()
-    ? `recommended ${proposed.label}: ${oneLine(requestedReason, 240)} — `
-    : "";
-  const selected = await ctx.ui.select(
-    `Planner approval — ${suggestion}${configuredAgent.description || "bounded planning task"}: ${reason}`,
-    options,
-    { signal },
-  );
-  if (signal?.aborted || !selected || selected === "Cancel planner launch") return undefined;
-  const candidate = optionMap.get(selected);
-  if (!candidate) throw new Error("Planner approval returned an unknown choice; no child was started");
-  return resolveModelCandidate(candidate, ctx);
 }
 
 // ── Agent Discovery & Registration ────────────────────────────────────
@@ -799,6 +675,8 @@ async function runSubagent(
 
   let exitCode: number;
   try {
+  // Planner cancellation can arrive while the launch files are being prepared.
+  if (agent.name === PLANNER_PROFILE_AGENT) throwIfAborted(signal);
   exitCode = await new Promise<number>((resolve) => {
     const proc = spawn(command, spawnArgs, {
       cwd,
@@ -1221,7 +1099,7 @@ export default function (pi: ExtensionAPI) {
     name: "subagent",
     label: "Subagent",
     description:
-      `Delegate bounded work; no conversation is inherited. Available: ${agents.map(a => `${a.name} (${a.description})`).join("; ")}. Include goal, known evidence, constraints, acceptance, checks and stop condition. The planner accepts ${plannerProfileNames()} profiles, each pinning both model and thinking (${Object.entries(PLANNER_PROFILES).map(([n, p]) => `${n}: ${p.model} @ ${p.thinking}`).join("; ")}); the omitted profile means ${plannerDefaultProfileName()}, and any escalation needs concrete justification. Profiles fail instead of falling back.`,
+      `Delegate bounded work; no conversation is inherited. Available: ${agents.map(a => `${a.name} (${a.description})`).join("; ")}. Include goal, known evidence, constraints, acceptance, checks and stop condition. Choose the optional planner profile: low for simple, well-defined work; ${PLANNER_DEFAULT_PROFILE_NAME} (default) for general planning; high only for exceptional architectural risk or uncertainty. Profiles pin the exact model and thinking level and fail instead of falling back.`,
     promptSnippet: "Run subagents for delegated tasks",
     promptGuidelines: [
       "Parallel tool calls are your primary parallelism mechanism — put multiple independent read/fetch calls in one function_calls block. Don't use subagents to parallelize simple I/O.",
@@ -1236,15 +1114,9 @@ export default function (pi: ExtensionAPI) {
         Type.Union(
           Object.keys(PLANNER_PROFILES).map((name) => Type.Literal(name)),
           {
-            description: `Planner-only profile that pins BOTH the exact model and thinking level (${Object.entries(PLANNER_PROFILES).map(([n, p]) => `${n}/${p.label}: ${p.model} @ ${p.thinking}`).join("; ")}). Unavailable selections fail before spawn; never fall back`,
+            description: `Planner-only; omit for ${PLANNER_DEFAULT_PROFILE_NAME}. Pins both model and thinking (${Object.entries(PLANNER_PROFILES).map(([n, p]) => `${n}: ${p.model} @ ${p.thinking}`).join("; ")}). Unavailable selections fail before spawn; never fall back`,
           },
         ),
-      ),
-      profileReason: Type.Optional(
-        Type.String({
-          description:
-            "Planner-only. The concrete reason for the suggested profile (for example the dependencies, competing designs or risk that justify it). It is shown in the approval dialog as the coordinator's recommendation; the user can still choose another level or cancel",
-        }),
       ),
       workerProfile: Type.Optional(
         Type.Unsafe<WorkerProfile>({
@@ -1289,55 +1161,42 @@ export default function (pi: ExtensionAPI) {
       }
       const workerProfile = params.agent === "worker" ? requestedWorkerProfile ?? "standard" : undefined;
 
-      // Every planner invocation is approved in the host UI immediately before
-      // semaphore/spawn. Omitted profiles default to low and remain approval gated.
+      const isPlanner = params.agent === PLANNER_PROFILE_AGENT;
       const requestedProfile = params.profile;
-      if (requestedProfile !== undefined && params.agent !== PLANNER_PROFILE_AGENT) {
+      if (requestedProfile !== undefined && !isPlanner) {
         throw new Error(
           `Profile "${requestedProfile}" is only valid for the "${PLANNER_PROFILE_AGENT}" agent, not "${params.agent}"`,
         );
       }
-      const requestedReason = (params as { profileReason?: unknown }).profileReason;
-      if (requestedReason !== undefined && params.agent !== PLANNER_PROFILE_AGENT) {
-        throw new Error(
-          `Profile reason is only valid for the "${PLANNER_PROFILE_AGENT}" agent, not "${params.agent}"`,
-        );
+      if (isPlanner && signal?.aborted) {
+        return {
+          content: [{ type: "text", text: "Planner launch cancelled; no child was started." }],
+          details: { status: "cancelled", results: [] },
+        };
       }
 
       const agent: AgentConfig = { ...configuredAgent };
       let profile: PlannerProfile | undefined;
       let profileName: string | undefined;
-      let approvedReason: string | undefined;
-      let selectedModel: any;
-      if (params.agent === PLANNER_PROFILE_AGENT) {
-        const approval = await approvePlannerCandidate(
-          configuredAgent,
-          params.task!,
-          requestedProfile,
-          typeof requestedReason === "string" ? requestedReason : undefined,
-          ctx,
-          signal,
-        );
-        if (!approval) {
-          return {
-            content: [{ type: "text", text: "Planner launch cancelled; no child was started. Stop this attempt; do not retry with another profile/role or continue direct planning." }],
-            details: { status: "cancelled", results: [] },
-            terminate: true,
-          };
+      if (isPlanner) {
+        const name = requestedProfile === undefined ? PLANNER_DEFAULT_PROFILE_NAME : requestedProfile;
+        if (typeof name !== "string" || !Object.hasOwn(PLANNER_PROFILES, name)) {
+          throw new Error(`Unknown profile: ${name}. Available profiles: ${plannerProfileNames()}`);
         }
-        selectedModel = approval.model;
-        agent.model = approval.candidate.model;
-        agent.thinking = approval.candidate.thinking;
-        profileName = approval.candidate.profileName;
-        profile = approval.candidate.profile;
-        approvedReason = typeof requestedReason === "string" ? requestedReason : undefined;
-      } else {
-        if (workerProfile === "fast") agent.thinking = "low";
-        const parts = modelParts(agent.model);
-        selectedModel = ctx.modelRegistry.find(parts.provider, parts.id);
-        if (!selectedModel) throw new Error(`Configured model unavailable: ${agent.model}; no implicit fallback`);
-        const supported = getSupportedThinkingLevels(selectedModel);
-        if (!supported.includes(agent.thinking as any)) throw new Error(`Unsupported thinking ${agent.thinking} for ${agent.model}; supported: ${supported.join(", ")}`);
+        profileName = name;
+        profile = PLANNER_PROFILES[name];
+        agent.model = profile.model;
+        agent.thinking = profile.thinking;
+      } else if (workerProfile === "fast") {
+        agent.thinking = "low";
+      }
+      const { provider, id } = modelParts(agent.model);
+      const selectedModel = ctx.modelRegistry.find(provider, id);
+      if (!selectedModel) throw new Error(`Configured model unavailable: ${agent.model}; no implicit fallback`);
+      const supported = getSupportedThinkingLevels(selectedModel);
+      if (!supported.includes(agent.thinking as any)) throw new Error(`Unsupported thinking ${agent.thinking} for ${agent.model}; supported: ${supported.join(", ")}`);
+      if (isPlanner && !modelInScope({ provider, id }, ctx.scopedModels)) {
+        throw new Error(`Model ${agent.model} is not in this session's scoped models (enabledModels); no fallback. Add it to enabledModels or clear the model scope`);
       }
       const contextWindow = selectedModel.contextWindow;
       let queueDurationMs = 0;
@@ -1349,7 +1208,6 @@ export default function (pi: ExtensionAPI) {
         exitCode: -1,
         requestedModel: agent.model,
         ...(profile ? { profile: profileName, profileLabel: profile.label } : {}),
-        ...(approvedReason ? { profileReason: approvedReason } : {}),
         ...(workerProfile ? { workerProfile, thinking: agent.thinking } : {}),
         model: agent.model,
         contextWindow,
@@ -1413,7 +1271,6 @@ export default function (pi: ExtensionAPI) {
         result.profile = profileName;
         result.profileLabel = profile.label;
       }
-      if (approvedReason) result.profileReason = approvedReason;
       result.totalDurationMs = Date.now() - invocationStart;
       result.queueDurationMs = queueDurationMs;
       const aggregate = toPiUsage(result.usage);

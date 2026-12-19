@@ -4,7 +4,7 @@ Use project-relative paths. `.ai/TASKS.md` holds pending problems/outcomes, with
 
 ## Persistence and selection
 
-Persist for durable decisions, related phases, resumption or handoff—not merely proposals, file count or multiple steps. Outside `/plan`, do not routinely create or offer plans. `/plan` owns plan creation, its mandatory planner and approval gates.
+Persist for durable decisions, related phases, resumption or handoff—not merely proposals, file count or multiple steps. Outside `/plan`, do not routinely create or offer plans. `/plan` owns plan creation and mandatory planner delegation. Selection confirmation is separate from planner launch.
 
 - Reuse the active selection. Showing, serving, testing, or reviewing completed work continues its plan. Handle one-off follow-ups directly; append a task if tracking is useful. A new plan needs an independent goal or material scope change; compare the current goal/artifacts before `newPlan=true`, asking only if the distinction is unclear.
 - `select_session_plan` is for explicit existing-file adoption/switch. It and `create_session_plan(newPlan=true)` obtain their own UI confirmation; do not ask again. Cancellation preserves the previous selection and ends the attempt. Selection never authorizes implementation.

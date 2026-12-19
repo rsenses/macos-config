@@ -9,7 +9,7 @@ description: "Use before implementing, delegating, or reporting readiness for sh
 
 Direct work needs no plan. For `.ai/` memory, selection, format, revisions or recovery, read the [plan-memory contract](references/plan-memory.md). `/plan` owns creation, mandatory planner delegation, saving/read-back and proposal presentation; `/fix-plan` owns revisions.
 
-To execute an existing plan, read `~/.pi/agent/prompts/run-plan.md` for continuity, acceptance and stop conditions even when execution was requested directly. Its extra implementation-approval UI applies only to explicit `/run-plan`; execution still requires user authorization.
+To execute an existing plan, read `~/.pi/agent/prompts/run-plan.md` for continuity, acceptance and stop conditions even when execution was requested directly. Invoking `/run-plan` is authorization to execute the current plan within the requested scope. Do not ask for a second confirmation.
 
 ## Selective Delegation
 
@@ -19,7 +19,7 @@ Use the [routing, brief and output contracts](references/brief.md) to choose a r
 
 ### Approval boundaries
 
-The launcher obtains one planner model/thinking approval using `profileReason`; the user may choose another available profile. Selection tools confirm adoption or `newPlan=true`; neither selection nor planner approval authorizes implementation. Do not duplicate UI questions. Cancellation ends the attempt without retry or fallback; report unavailable profiles, models or thinking. Leave principal model/provider/thinking/settings unchanged unless explicitly requested.
+The coordinator selects the planner profile without asking for approval. Plan adoption and `newPlan=true` still require confirmation through the selection tools; do not duplicate those UI questions. Cancellation ends the attempt. Neither planning nor plan selection authorizes implementation. Leave principal model/provider/thinking/settings unchanged unless explicitly requested.
 
 ## Validation reporting
 

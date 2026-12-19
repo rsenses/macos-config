@@ -6,7 +6,7 @@ Six bounded roles; the principal coordinates and verifies acceptance. `plan-revi
 |---|---|---|
 | scout | `openai-codex/gpt-6-luna` / **medium** | read, grep, find, ls |
 | researcher | `openai-codex/gpt-6.1-terra` / **medium** | codex-research, web_fetch |
-| planner (default) | `openai-codex/gpt-6.1-sol` / **low** | read, grep, find, ls — UI approval required; optional `profile` and `profileReason` (see below) |
+| planner (default `medium`) | `openai-codex/gpt-6.1-sol` / **medium** (`low` and `high` available) | read, grep, find, ls |
 | worker (default `standard`) | `openai-codex/gpt-6.2-sol` / **medium** (`fast`: **low**) | read, write, edit, grep, find, ls, safe_bash, ast_grep, web_fetch |
 | plan-reviewer (manual-only) | `openai-codex/gpt-6.3-astra` / **medium** | read, grep, find, ls |
 | code-reviewer (manual-only) | `openai-codex/gpt-6.3-astra` / **medium** | read, grep, find, ls |
@@ -15,32 +15,16 @@ Non-planner defaults come from the [role frontmatter](agents/). The planner's ef
 
 ### Planner profiles
 
-The `subagent` tool accepts an optional `profile` argument for the planner only. A profile pins **both** the exact model and the thinking level; there is no fallback between models and no silent clamping.
+The `subagent` tool accepts an optional planner-only `profile`: `low`, `medium` (default when omitted), or `high`. Each pins `openai-codex/gpt-6.1-sol` at the matching thinking level. The coordinator chooses using the [ops routing rules](../../../../.agents/skills/ops/references/brief.md#routing). Planner launch needs no approval UI and works headless; plan selection and implementation approvals are separate.
 
-| Profile (argument) | Display label | Model | Thinking |
-|---|---|---|---|
-| `low` | low | `openai-codex/gpt-6.1-sol` | low |
-| `medium` | medium | `openai-codex/gpt-6.1-sol` | medium |
-| `high` | high | `openai-codex/gpt-6.1-sol` | high |
-
-Profile rules:
-
-- `profile` is planner-only; passing it to any other agent fails before spawn. The old names `habitual`, `diseno`, and `delicado` are no longer accepted.
-- Omission selects `low`. Use `medium` only for material dependencies, competing designs, or unresolved trade-offs; use `high` only for substantial architectural uncertainty or high-impact risk where medium is inadequate. The coordinator must state a concrete reason for escalation; length or file count alone is insufficient. An unavailable low selection blocks launch instead of proposing a higher level.
-- Unknown profile names fail with the available list.
-- The exact model must exist in the model registry and, when the session has non-empty scoped models (`enabledModels`), must be inside that scope; an empty scope accepts any registry model. An out-of-scope or unsupported selection fails with a clear error — never a fallback.
-- The coordinator explains the brief, reason and proposed exact model/thinking; the launcher obtains the single model approval in its host UI, with options to approve, choose another available profile, or cancel. The dialog always opens for the planner, even without a `profile`.
-- `profileReason` is an optional planner-only string carrying the concrete justification for the suggested level. When present, the dialog leads with it (`Planner approval — recommended <level>: <reason> — …`) and marks that option `Approve <level> (recommended) — <model> @ <thinking>`; the other available levels stay plain `Choose …` and cancel stays last. The reason is collapsed to one line and capped (~240 characters); without it the title keeps its previous wording. Choosing another level is allowed — the level the user picks is the one that launches.
-- Do not ask a duplicate question in `/plan`. Headless/print/json execution is blocked before spawn. Pre-aborted calls do not open UI; aborting a pending dialog dismisses it without launching. Cancellation returns normal `cancelled` and ends that attempt: no direct planning, alternative profile/role or retry. Implementation authorization remains separate.
-- The selected profile name/label, the granted `profileReason`, and the exact effective model/thinking are recorded in the result details and progress UI so approval and recovery show what was requested and what launched.
-- `openai-codex/gpt-6.1-sol` is already included in `pi/.pi/agent/settings.json` `enabledModels`; this migration does not change settings or the principal's model/thinking.
+Unknown profiles, passing `profile` to another role, a missing or out-of-scope model, and unsupported thinking fail before spawn. A non-empty model scope (`enabledModels`) must include the exact model; an empty scope accepts any registry model. There is no fallback or silent clamping. The result details record the selected profile and effective model/thinking.
 
 ### Worker profiles
 
 - Omit `workerProfile` or set `"workerProfile": "standard"` to use the worker's frontmatter model and thinking. Use this for work that needs discovery, judgment, or carries material risk.
 - Set `"workerProfile": "fast"` only for an already-authorized, well-specified, low-risk mechanical edit with a targeted check. It uses the same model, tools, and worker contract, with `low` thinking.
 
-`workerProfile` is worker-only. Unknown profiles, a missing configured model, or unsupported thinking fail before launch; there is no fallback. The selected profile is recorded in the result. Worker profiles do not alter planner approval or authorize implementation.
+`workerProfile` is worker-only. Unknown profiles, a missing configured model, or unsupported thinking fail before launch; there is no fallback. The selected profile is recorded in the result. Worker profiles do not authorize implementation.
 
 **Delegation policy.** Default to one worker for nontrivial authorized implementation and its targeted checks; the principal owns scope, decisions, contracts, integration and acceptance. See the `ops` skill (`~/.agents/skills/ops/SKILL.md`) for role routing, exceptions and gates. Principal settings remain unchanged.
 
@@ -59,7 +43,7 @@ Scout/planner deliberately lack shell, edit and mutating AST tools. Worker has l
 }
 ```
 
-`agent` and `task` are required. `cwd` is optional. Use `workerProfile` only for the worker and `profile`/`profileReason` only for the planner (see above). Direct model and thinking overrides are rejected. No automatic provider fallback or paid subscription activation occurs. A planner call without an explicit profile is still an approval-gated call; omission never auto-approves or bypasses model validation.
+`agent` and `task` are required. `cwd` is optional. Use `workerProfile` only for the worker and `profile` only for the planner (see above). Direct model and thinking overrides are rejected. No automatic provider fallback or paid subscription activation occurs.
 
 ### Manual implementation review
 
@@ -127,4 +111,4 @@ PI_SDK_ROOT=/absolute/path/to/pi-coding-agent \
   node --test pi/.pi/agent/extensions/pi-subagents/integration.test.mjs
 ```
 
-The integration test loads the installed Pi SDK and actual tools. It runs a fixture Pi subprocess to verify worker profile launch arguments, rejection guards, error propagation, usage, and allowlists. It also tests bounded web recovery. Memory regressions use temporary SessionManagers to verify explicit reads after Markdown edits, session/branch selection across reopening and compaction, fail-closed missing selections, and UI/event effects without automatic plan messages. Pending dialogs resolve only on an explicit fixture decision or the installed opts.signal cancellation contract; no child/file/pointer may be created while approval waits. It never calls a model or external website. Node 24 and the installed pinned extension dependencies are expected.
+The integration test loads the installed Pi SDK and actual tools. It runs a fixture Pi subprocess to verify worker profile launch arguments, rejection guards, error propagation, usage, and allowlists. It also tests bounded web recovery. Memory regressions use temporary SessionManagers to verify explicit reads after Markdown edits, session/branch selection across reopening and compaction, fail-closed missing selections, and UI/event effects without automatic plan messages. Plan-selection dialogs resolve only on an explicit fixture decision or the installed opts.signal cancellation contract; no file or pointer may be created while selection confirmation waits. It never calls a model or external website. Node 24 and the installed pinned extension dependencies are expected.

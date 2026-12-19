@@ -22,10 +22,7 @@ function pendingDialog() {
   const answer = Promise.withResolvers();
   const dialog = {
     opened: opened.promise,
-    choose: answer.resolve,
-    select(title, options, opts) {
-      dialog.calls = (dialog.calls ?? 0) + 1;
-      dialog.title = title;
+    select(_title, options, opts) {
       dialog.options = options;
       dialog.signal = opts?.signal;
       const cancel = () => answer.resolve(undefined);
@@ -446,11 +443,10 @@ test('actual extension loading, allowlists, protocol, usage and failure hook', {
       return p===workerModel.provider && id===workerModel.id
         ? {...workerModel,thinkingLevelMap:{...thinkMap,low:null}} : undefined;
     }}};
-    const unexpectedApproval = {...ctx,ui:{select:()=>assert.fail('invalid workerProfile opened planner approval')}};
     for (const [params, failCtx, pattern] of [
       [{workerProfile:'high'},workerCtx,/Unknown workerProfile/],
       [{workerProfile:'fast',agent:'scout'},workerCtx,/only valid for the "worker" agent/],
-      [{workerProfile:'standard',agent:'planner',profile:'low'},unexpectedApproval,/only valid for the "worker" agent/],
+      [{workerProfile:'standard',agent:'planner',profile:'low'},ctx,/only valid for the "worker" agent/],
       [{profile:'low'},workerCtx,/only valid for the "planner" agent/],
       [{workerProfile:'fast',thinking:'high'},workerCtx,/overrides are not supported/],
       [{workerProfile:'fast',model:unrelatedModel},workerCtx,/overrides are not supported/],
@@ -480,132 +476,86 @@ test('actual extension loading, allowlists, protocol, usage and failure hook', {
     globalThis.__pi_subagents.registerAgent({name:'unsupported-tool',description:'fixture',tools:['imaginary'],model:unrelatedModel,thinking:'low',systemPrompt:'test',filePath:''});
     await assert.rejects(tool.execute('u',{agent:'unsupported-tool',task:'Invalid'},undefined,undefined,ctx),/Unavailable tool imaginary/);
     globalThis.__pi_subagents.unregisterAgent('unsupported-tool');
-    // ── Planner profiles: exact model/thinking per named profile, no fallback. ──
-    await writeFile(process.env.PI_TEST_FIXTURE, JSON.stringify(event('stop','**Status**: complete\nProfile fixture.'))+'\n');
-    const profileCases = [
-      ['low','low','low'],
-      ['medium','medium','medium'],
-      ['high','high','high'],
-    ];
-    for (const [name, label, expectedThinking] of profileCases) {
-      const run = await tool.execute('pf',{agent:'planner',task:'Profile fixture',profile:name},undefined,undefined,ctx);
-      assert.equal(run.details.status,'complete',name);
-      const child = run.details.results[0];
-      assert.equal(child.profile,name);
-      assert.equal(child.profileLabel,label);
-      assert.equal(child.requestedModel,plannerModel);
-      assert.equal(child.thinking,expectedThinking);
-      const profileArgs = JSON.parse(await readFile(process.env.PI_TEST_FIXTURE+'.args','utf8'));
-      assert.equal(profileArgs[profileArgs.indexOf('--model')+1],plannerModel);
-      assert.equal(profileArgs[profileArgs.indexOf('--thinking')+1],expectedThinking);
-    }
-    // Omitting profile still requires a real approval and records the selected
-    // effective profile; headless execution and cancellation cannot spawn.
-    const withoutProfile = await tool.execute('np',{agent:'planner',task:'No profile fixture'},undefined,undefined,ctx);
-    assert.equal(withoutProfile.details.status,'complete');
-    assert.equal(withoutProfile.details.results[0].profile,'low');
-    const defaultArgs = JSON.parse(await readFile(process.env.PI_TEST_FIXTURE+'.args','utf8'));
-    assert.equal(defaultArgs[defaultArgs.indexOf('--model')+1],plannerModel);
-    assert.equal(defaultArgs[defaultArgs.indexOf('--thinking')+1],'low');
-    // ── Planner recommendation: the coordinator's level and reason reach the dialog. ──
-    let seenTitle = '';
-    let seenOptions = [];
-    const recordingUi = {...ctx,ui:{select:async (title, options)=>{seenTitle=title;seenOptions=options;return options[0];},notify:()=>{}}};
-    const suggestedReason = 'Competing designs and an unresolved trade-off';
-    const suggested = await tool.execute('pr',{agent:'planner',task:'Suggestion fixture',profile:'medium',profileReason:suggestedReason},undefined,undefined,recordingUi);
-    assert.equal(suggested.details.status,'complete');
-    assert.match(seenTitle,/^Planner approval — recommended medium: Competing designs and an unresolved trade-off — /);
-    assert.match(seenTitle,/Suggestion fixture/);
-    assert.equal(seenOptions[0],`Approve medium (recommended) — ${plannerModel} @ medium`);
-    assert.ok(seenOptions.includes(`Choose low — ${plannerModel} @ low`),'other available levels remain selectable');
-    assert.equal(seenOptions.at(-1),'Cancel planner launch');
-    assert.equal(suggested.details.results[0].profileReason,suggestedReason);
-    // Without a reason the dialog keeps its previous wording and records none.
-    const plainUi = {...ctx,ui:{select:async (title, options)=>{seenTitle=title;return options[0];},notify:()=>{}}};
-    const plain = await tool.execute('pu',{agent:'planner',task:'Plain title fixture',profile:'low'},undefined,undefined,plainUi);
-    assert.equal(plain.details.status,'complete');
-    assert.doesNotMatch(seenTitle,/recommended/);
-    assert.equal(plain.details.results[0].profileReason,undefined);
-    // A reason is planner-only, like the profile itself, and never spawns.
-    await rm(process.env.PI_TEST_FIXTURE+'.args',{force:true});
-    await assert.rejects(tool.execute('px',{agent:'scout',task:'Reason fixture',profileReason:'nope'},undefined,undefined,{...ctx,ui:{select:()=>assert.fail('non-planner reason opened the planner approval'),notify:()=>{}}}),/only valid for the "planner" agent/);
-    assert.equal(existsSync(process.env.PI_TEST_FIXTURE+'.args'),false,'non-planner profileReason must not spawn');
+    // Planner selection is identical with and without a UI.
+    assert.equal(tool.parameters.properties.profileReason,undefined);
+    const plannerFixtureModel = byModel.get(plannerModel);
+    await writeFile(process.env.PI_TEST_FIXTURE,JSON.stringify(event('stop','**Status**: complete\nProfile fixture.',{
+      provider:plannerFixtureModel.provider,model:plannerFixtureModel.id,
+    }))+'\n');
     const profileArgsFile = process.env.PI_TEST_FIXTURE+'.args';
-    await rm(profileArgsFile,{force:true});
-    const cancelledUi = {...ctx,ui:{select:async (_title, options)=>options.at(-1), notify:()=>{}}};
-    const declined = await tool.execute('pc',{agent:'planner',task:'Cancel fixture',profile:'low'},undefined,undefined,cancelledUi);
-    assert.equal(declined.details.status,'cancelled');
-    assert.equal(declined.terminate,true);
-    const declineHooks = await Promise.all(hooks.map(h=>h({toolName:'subagent',details:declined.details},ctx)));
-    assert.ok(!declineHooks.some(x=>x?.isError===true));
-    assert.equal(existsSync(profileArgsFile),false,'cancelled planner must not spawn');
-    await assert.rejects(tool.execute('ph',{agent:'planner',task:'Headless fixture',profile:'low'},undefined,undefined,{...ctx,hasUI:false,ui:undefined}),/no UI/);
-    assert.equal(existsSync(profileArgsFile),false,'headless planner must not spawn');
-    const abortedPlanner = new AbortController();
-    abortedPlanner.abort();
-    const abortedPlannerResult = await tool.execute('pa',{agent:'planner',task:'Abort fixture',profile:'low'},abortedPlanner.signal,undefined,{...ctx,ui:{select:()=>assert.fail('already aborted invocation opened UI')}});
-    assert.equal(abortedPlannerResult.details.status,'cancelled');
-    assert.equal(existsSync(profileArgsFile),false,'aborted planner must not spawn');
-    // A genuinely pending selector: no child until a decision; abort dismisses it.
-    const pending = pendingDialog();
-    const waitingAbort = new AbortController();
-    const waitingRun = tool.execute('pw',{agent:'planner',task:'Pending approval',profile:'medium'},waitingAbort.signal,undefined,{...ctx,ui:{select:pending.select}});
-    await pending.opened;
-    assert.equal(existsSync(profileArgsFile),false);
-    waitingAbort.abort();
-    const waitingResult = await settles(waitingRun);
-    assert.equal(waitingResult.details.status,'cancelled');
-    assert.equal(pending.calls,1);
-    assert.equal(existsSync(profileArgsFile),false);
-    assert.equal(pending.signal,waitingAbort.signal);
-
-    const approval = pendingDialog();
-    const approvedRun = tool.execute('pok',{agent:'planner',task:'Pending approval',profile:'medium'},undefined,undefined,{...ctx,ui:{select:approval.select}});
-    await approval.opened;
-    assert.equal(existsSync(profileArgsFile),false,'no child before manual decision');
-    assert.ok(approval.options[0].includes(`${plannerModel} @ medium`));
-    approval.choose(approval.options[0]);
-    assert.equal((await approvedRun).details.status,'complete');
-    assert.equal(approval.calls,1);
-    const approvedArgs = JSON.parse(await readFile(profileArgsFile,'utf8'));
-    assert.equal(approvedArgs[approvedArgs.indexOf('--model')+1],plannerModel);
-    assert.equal(approvedArgs[approvedArgs.indexOf('--thinking')+1],'medium');
-
-    await rm(profileArgsFile,{force:true});
-    const lastMomentAbort = new AbortController();
-    const lastMoment = await tool.execute('late',{agent:'planner',task:'Abort on approval',profile:'medium'},lastMomentAbort.signal,undefined,
-      {...ctx,ui:{select:async(_title,options)=>{lastMomentAbort.abort();return options[0];}}});
-    assert.equal(lastMoment.details.status,'cancelled');
-    assert.equal(existsSync(profileArgsFile),false,'recheck abort after UI, before spawn');
-
-    // Fail-fast paths below must all reject before the fake child spawns: the
-    // recorded args file is removed first and must stay absent after each reject.
-    await rm(profileArgsFile,{force:true});
-    const noRegistry = {...ctx, modelRegistry:{find:()=>undefined}};
-    const narrowScope = {...ctx, scopedModels:[{model:byModel.get(unrelatedModel)}]};
-    const noThinking = {...ctx, modelRegistry:{find:(p,id)=>{
-      const model=byModel.get(`${p}/${id}`);
-      return `${p}/${id}`===plannerModel ? {...model,thinkingLevelMap:{...model.thinkingLevelMap,high:null}} : model;
-    }}};
-    const noLowThinking = {...ctx, modelRegistry:{find:(p,id)=>{
-      const model=byModel.get(`${p}/${id}`);
-      return `${p}/${id}`===plannerModel ? {...model,thinkingLevelMap:{...model.thinkingLevelMap,low:null}} : model;
-    }},ui:{select:()=>assert.fail('unavailable low must not open approval for higher levels')}};
-    await assert.rejects(tool.execute('no-low',{agent:'planner',task:'Unavailable low'},undefined,undefined,noLowThinking),/Unsupported thinking low/);
-    assert.equal(existsSync(profileArgsFile),false,'unavailable low must not spawn');
+    const interactivePlanner = {...ctx,mode:'tui',ui:new Proxy({}, {
+      get:(_target,key)=>assert.fail(`planner accessed UI: ${String(key)}`),
+    })};
+    const headlessPlanner = {...ctx,mode:'json',hasUI:false,ui:undefined};
+    const unsupportedLevel = level => ({modelRegistry:{find:(provider,id)=>{
+      const model = byModel.get(`${provider}/${id}`);
+      return model === plannerFixtureModel ? {...model,thinkingLevelMap:{...thinkMap,[level]:null}} : model;
+    }}});
     const unavailablePlanner = new RegExp(`Configured model unavailable: ${RegExp.escape(plannerModel)}`);
-    const failFast = [
-      [{agent:'scout',task:'x',profile:'low'}, /only valid for the "planner" agent/],
-      [{agent:'planner',task:'x',profile:'habitual'}, /Unknown profile/],
-      [{agent:'planner',task:'x',profile:'low'}, unavailablePlanner],
-      [{agent:'planner',task:'x',profile:'low'}, /not in this session's scoped models/],
-      [{agent:'planner',task:'x',profile:'high'}, /Unsupported thinking high/],
-      [{agent:'planner',task:'x'}, unavailablePlanner],
-    ];
-    for (const [index, [params, pattern]] of failFast.entries()) {
-      const failCtx = index === 2 || index === 5 ? noRegistry : index === 3 ? narrowScope : index === 4 ? noThinking : ctx;
-      await assert.rejects(tool.execute('ff'+index,{...params},undefined,undefined,failCtx), pattern);
-      assert.equal(existsSync(profileArgsFile), false, `spawned despite failure ${index}`);
+    const missingPlanner = {modelRegistry:{find:(p,id)=>`${p}/${id}`===plannerModel ? undefined : byModel.get(`${p}/${id}`)}};
+    const outsideScope = {scopedModels:[{model:byModel.get(unrelatedModel)}]};
+    for (const plannerCtx of [interactivePlanner,headlessPlanner]) {
+      const callPlanner = (params,signal,ctxOverrides,onUpdate) => tool.execute('planner-profile',
+        {agent:'planner',task:'Profile fixture',...params},signal,onUpdate,{...plannerCtx,...ctxOverrides});
+      for (const [params, level] of [[{profile:'low'},'low'],[{profile:'medium'},'medium'],[{profile:'high'},'high'],[{},'medium']]) {
+        await rm(profileArgsFile,{force:true});
+        const updates = [];
+        const run = await callPlanner(params,undefined,undefined,({details})=>updates.push(details.results[0]));
+        assert.equal(run.details.status,'complete');
+        const child = run.details.results[0];
+        assert.equal(child.profile,level);
+        assert.equal(child.profileLabel,level);
+        assert.equal(child.requestedModel,plannerModel);
+        assert.equal(child.model,plannerModel);
+        assert.equal(child.thinking,level);
+        assert.equal(Object.hasOwn(child,'profileReason'),false);
+        assert.ok(updates.length > 0);
+        for (const update of updates) {
+          assert.equal(update.profile,level);
+          assert.equal(update.profileLabel,level);
+          assert.equal(update.requestedModel,plannerModel);
+          assert.equal(Object.hasOwn(update,'profileReason'),false);
+        }
+        const args = JSON.parse(await readFile(profileArgsFile,'utf8'));
+        assert.equal(args[args.indexOf('--model')+1],plannerModel);
+        assert.equal(args[args.indexOf('--thinking')+1],level);
+        assert.equal(args[args.indexOf('--tools')+1],'read,grep,find,ls');
+        assert.ok(args.includes('--no-extensions'));
+        assert.ok(!args.includes('--extension'));
+      }
+
+      // Reject before spawn, even if a different level or model is available.
+      await rm(profileArgsFile,{force:true});
+      for (const [params, overrides, pattern] of [
+        [{agent:'scout',profile:'low'}, {}, /only valid for the "planner" agent/],
+        [{profile:'habitual'}, {}, /Unknown profile/],
+        [{profile:'constructor'}, {}, /Unknown profile/],
+        [{profile:'low',model:unrelatedModel}, {}, /overrides are not supported/],
+        [{thinking:'low'}, {}, /overrides are not supported/],
+        [{profile:'low'}, missingPlanner, unavailablePlanner],
+        [{}, missingPlanner, unavailablePlanner],
+        [{profile:'low'}, outsideScope, /not in this session's scoped models/],
+        [{}, outsideScope, /not in this session's scoped models/],
+        [{profile:'high'}, unsupportedLevel('high'), /Unsupported thinking high/],
+        [{}, unsupportedLevel('medium'), /Unsupported thinking medium/],
+      ]) {
+        await assert.rejects(callPlanner(params,undefined,overrides),pattern);
+        assert.equal(existsSync(profileArgsFile),false,'invalid planner request must not spawn');
+      }
+      const abortedPlanner = await callPlanner({},AbortSignal.abort(),{
+        modelRegistry:{find:()=>assert.fail('pre-aborted planner looked up a model')},
+      });
+      assert.equal(abortedPlanner.details.status,'cancelled');
+      assert.equal(existsSync(profileArgsFile),false,'pre-aborted planner must not spawn');
+
+      // execute() has entered async launch-file preparation, but has not spawned.
+      const cancelSetup = new AbortController();
+      const duringSetup = callPlanner({},cancelSetup.signal);
+      cancelSetup.abort();
+      const cancelledBeforeSpawn = await duringSetup;
+      assert.equal(cancelledBeforeSpawn.details.status,'cancelled');
+      assert.equal(cancelledBeforeSpawn.details.results[0].output,'Subagent cancelled before it could start');
+      assert.equal(existsSync(profileArgsFile),false,'abort during launch setup must not spawn');
     }
     // All researcher/worker custom extensions resolve, without calling them.
     const custom = await load([join(here,'../web-fetch/index.ts'),join(here,'../ast-grep.ts'),join(here,'tools/safe-bash.ts'),join(homedir(),'.pi/agent/npm/node_modules/pi-gpt-search/src/index.ts')]);
