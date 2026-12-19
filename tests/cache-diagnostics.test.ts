@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import extension, { createRecorder } from "../pi/.pi/agent/extensions/cache-diagnostics.ts";
 
 function fixture(t: any) {
-	const dir = mkdtempSync(join(tmpdir(), "cache-diagnostics-"));
+	const dir = mkdtempSync(join(realpathSync(tmpdir()), "cache-diagnostics-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	return join(dir, "requests.jsonl");
 }
@@ -92,17 +92,23 @@ test("separate runs write and rotate independent files", t => {
 	}
 });
 
-test("extension registers only observational handlers and returns no replacement payload", t => {
-	const file = fixture(t);
+function loadExtension(agentDir: string) {
 	const previous = process.env.PI_CODING_AGENT_DIR;
-	process.env.PI_CODING_AGENT_DIR = join(file, "..");
+	process.env.PI_CODING_AGENT_DIR = agentDir;
 	const handlers = new Map<string, Function>();
 	try { extension({ on: (name: string, handler: Function) => handlers.set(name, handler) } as any); }
 	finally {
 		if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
 		else process.env.PI_CODING_AGENT_DIR = previous;
 	}
-	assert.deepEqual([...handlers.keys()], ["before_provider_request", "after_provider_response", "message_end"]);
+	return handlers;
+}
+
+test("extension registers startup and observational hooks and returns no replacement payload", t => {
+	const file = fixture(t);
+	const handlers = loadExtension(join(file, ".."));
+	assert.deepEqual([...handlers.keys()], ["session_start", "before_provider_request", "after_provider_response", "message_end"]);
+	assert.equal(handlers.get("session_start")!({ reason: "startup" }), undefined);
 	const payload = Object.freeze({ input: Object.freeze(["hello"]) });
 	assert.equal(handlers.get("before_provider_request")!({ payload }, { sessionManager: { getSessionId: () => "session" }, model }), undefined);
 	assert.equal(handlers.get("after_provider_response")!({ status: 200, headers: {} }), undefined);
@@ -111,4 +117,86 @@ test("extension registers only observational handlers and returns no replacement
 	const logName = readdirSync(logDir).find(name => /^requests\.[\w-]+\.jsonl$/.test(name));
 	assert.ok(logName);
 	assert.equal(records(join(logDir, logName)).length, 3);
+});
+
+const log = (id: number) => `requests.00000000-0000-4000-8000-${String(id).padStart(12, "0")}.jsonl`;
+const day = 24 * 60 * 60 * 1000;
+function historyFile(dir: string, name: string, daysAgo: number, mib?: number) {
+	const path = join(dir, name);
+	writeFileSync(path, "fixture");
+	// Set logical size without writing hundreds of MiB of fixture data.
+	if (mib !== undefined) truncateSync(path, mib * 1024 * 1024);
+	const time = new Date(Date.now() - daysAgo * day);
+	utimesSync(path, time, time);
+}
+
+test("startup prunes expired runs once, without touching unrelated files or symlinks", t => {
+	const agentDir = join(fixture(t), "..");
+	const dir = join(agentDir, "cache-diagnostics");
+	mkdirSync(dir);
+	mkdirSync(join(agentDir, "sessions"));
+	historyFile(dir, log(1), 40);
+	historyFile(dir, log(1) + ".1", 45);
+	historyFile(dir, log(2) + ".1", 40); // Orphaned rotation.
+	historyFile(dir, log(3), 25);
+	historyFile(dir, log(3) + ".1", 40); // Age is measured by the newest member.
+	historyFile(dir, log(4) + ".1", 40);
+	historyFile(dir, "requests.jsonl", 40);
+	historyFile(dir, "requests.not-a-uuid.jsonl", 40);
+	historyFile(dir, log(6) + ".2", 40);
+	historyFile(join(agentDir, "sessions"), log(4), 40);
+	symlinkSync(join(agentDir, "sessions", log(4)), join(dir, log(4)));
+	mkdirSync(join(dir, log(5)));
+	historyFile(join(dir, log(5)), log(1), 40);
+	const before = readdirSync(dir).sort();
+	const start = loadExtension(agentDir).get("session_start")!;
+	start({ reason: "reload" });
+	assert.deepEqual(readdirSync(dir).sort(), before);
+	start({ reason: "startup" });
+	assert.deepEqual(readdirSync(dir).sort(), before.filter(name => ![log(1), log(1) + ".1", log(2) + ".1"].includes(name)));
+	assert.equal(readFileSync(join(agentDir, "sessions", log(4)), "utf8"), "fixture");
+	assert.equal(readFileSync(join(dir, log(5), log(1)), "utf8"), "fixture");
+	historyFile(dir, log(7), 45);
+	start({ reason: "startup" });
+	assert.ok(readdirSync(dir).includes(log(7)));
+});
+
+test("startup reduces matching history oldest-first over 256 MiB but keeps both members of recent runs", t => {
+	const agentDir = join(fixture(t), "..");
+	const dir = join(agentDir, "cache-diagnostics");
+	mkdirSync(dir);
+	historyFile(dir, log(1), 5, 65);
+	historyFile(dir, log(1) + ".1", 6, 15);
+	historyFile(dir, log(2), 3, 70);
+	historyFile(dir, log(3), 0.1, 80);
+	historyFile(dir, log(3) + ".1", 45, 50);
+	historyFile(dir, log(4), 45, 1);
+	historyFile(dir, log(4) + ".1", 0.1, 1);
+	historyFile(dir, "unrelated.jsonl", 45, 100);
+	loadExtension(agentDir).get("session_start")!({ reason: "startup" });
+	assert.deepEqual(readdirSync(dir).sort(), [log(2), log(3), log(3) + ".1", log(4), log(4) + ".1", "unrelated.jsonl"]);
+});
+
+test("startup prunes history under a symlinked agent directory", t => {
+	const root = join(fixture(t), "..");
+	const agentDir = join(root, "agent");
+	const target = join(root, "agent-target");
+	const dir = join(target, "cache-diagnostics");
+	mkdirSync(dir, { recursive: true });
+	symlinkSync(target, agentDir, "dir");
+	historyFile(dir, log(1), 40);
+	historyFile(dir, log(1) + ".1", 45);
+	historyFile(dir, log(2), 0.1);
+	loadExtension(agentDir).get("session_start")!({ reason: "startup" });
+	assert.deepEqual(readdirSync(dir), [log(2)]);
+});
+
+test("startup skips a symlinked diagnostics directory", t => {
+	const agentDir = join(fixture(t), "..");
+	const target = join(agentDir, "other");
+	mkdirSync(target);
+	historyFile(target, log(1), 40);
+	symlinkSync(target, join(agentDir, "cache-diagnostics"), "dir");
+	loadExtension(agentDir).get("session_start")!({ reason: "startup" });
+	assert.deepEqual(readdirSync(target), [log(1)]);
 });

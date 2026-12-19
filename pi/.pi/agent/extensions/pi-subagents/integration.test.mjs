@@ -11,6 +11,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const sdkRoot = process.env.PI_SDK_ROOT;
 const here = dirname(fileURLToPath(import.meta.url));
 
+async function readRoleFrontmatter(role) {
+  const { parseFrontmatter } = await import(pathToFileURL(join(sdkRoot,'dist/utils/frontmatter.js')));
+  return parseFrontmatter(await readFile(join(here,'agents',`${role}.md`),'utf8')).frontmatter;
+}
+
 // Models the installed UI contract: stays pending until a user decision or opts.signal abort.
 function pendingDialog() {
   const opened = Promise.withResolvers();
@@ -291,17 +296,16 @@ test('memory: confirm selection/newPlan before mutation; cancel, abort and reope
 });
 test('code-reviewer: discovered definition and read-only manual invocation without providers', {skip: !sdkRoot}, async () => {
   const { DefaultResourceLoader, SettingsManager, SessionManager } = await import(pathToFileURL(join(sdkRoot, 'dist/index.js')));
-  const { parseFrontmatter } = await import(pathToFileURL(join(sdkRoot, 'dist/utils/frontmatter.js')));
-  const { frontmatter } = parseFrontmatter(await readFile(join(here,'agents/code-reviewer.md'),'utf8'));
+  const frontmatter = await readRoleFrontmatter('code-reviewer');
   assert.equal(frontmatter.name,'code-reviewer');
-  assert.equal(frontmatter.model,'openai-codex/gpt-6.1-sol');
-  assert.equal(frontmatter.thinking,'medium');
   assert.deepEqual(frontmatter.tools.split(',').map(t=>t.trim()),['read','grep','find','ls']);
+  const [provider, id] = frontmatter.model.split('/');
+  const model = {provider,id,reasoning:true,contextWindow:272000,thinkingLevelMap:{[frontmatter.thinking]:frontmatter.thinking}};
   const dir = await mkdtemp(join(tmpdir(),'pi-code-reviewer-fixture-'));
   const oldPath = process.env.PATH;
   const argsPath = join(dir,'argv.json');
   try {
-    const script = `#!${process.execPath}\nconst fs=require('node:fs');fs.writeFileSync(${JSON.stringify(argsPath)},JSON.stringify(process.argv.slice(2)));console.log(JSON.stringify({type:'message_end',message:{role:'assistant',provider:'openai-codex',model:'gpt-6.1-sol',stopReason:'stop',content:[{type:'text',text:'**Status**: complete\\n**Findings**: none (fixture only)'}]}}));\n`;
+    const script = `#!${process.execPath}\nconst fs=require('node:fs');fs.writeFileSync(${JSON.stringify(argsPath)},JSON.stringify(process.argv.slice(2)));console.log(JSON.stringify({type:'message_end',message:{role:'assistant',provider:${JSON.stringify(provider)},model:${JSON.stringify(id)},stopReason:'stop',content:[{type:'text',text:'**Status**: complete\\n**Findings**: none (fixture only)'}]}}));\n`;
     await writeFile(join(dir,'pi'),script,{mode:0o700});
     process.env.PATH = `${dir}:${oldPath}`;
     const loader = new DefaultResourceLoader({cwd:dir,agentDir:join(dir,'agent'),settingsManager:SettingsManager.inMemory({packages:[]}),noExtensions:true,noSkills:true,noPromptTemplates:true,noThemes:true,additionalExtensionPaths:[join(here,'index.ts')]});
@@ -313,20 +317,19 @@ test('code-reviewer: discovered definition and read-only manual invocation witho
     const tool = registered.definition ?? registered;
     assert.match(tool.description,/code-reviewer.*Manual-only/);
     assert.equal(existsSync(argsPath),false,'loading definitions alone must not launch a reviewer');
-    const model = {provider:'openai-codex',id:'gpt-6.1-sol',reasoning:true,contextWindow:272000,thinkingLevelMap:{medium:'medium'}};
     const ctx = {cwd:dir,sessionManager:SessionManager.inMemory(dir),scopedModels:[{model}],modelRegistry:{find:(p,id)=>p===model.provider&&id===model.id?model:undefined},hasUI:false};
     const result = await tool.execute('manual-review-fixture',{agent:'code-reviewer',task:'Goal: Explicit user-requested fixture review. Known: No real implementation. Evidence: Fixture only. Acceptance: Return no findings. Checks: Read-only. Stop: Missing evidence.'},undefined,undefined,ctx);
     assert.equal(result.details.status,'complete');
-    assert.equal(result.details.results[0].thinking,'medium');
+    assert.equal(result.details.results[0].thinking,frontmatter.thinking);
     const argv = JSON.parse(await readFile(argsPath,'utf8'));
-    assert.equal(argv[argv.indexOf('--model')+1],'openai-codex/gpt-6.1-sol');
-    assert.equal(argv[argv.indexOf('--thinking')+1],'medium');
+    assert.equal(argv[argv.indexOf('--model')+1],frontmatter.model);
+    assert.equal(argv[argv.indexOf('--thinking')+1],frontmatter.thinking);
     assert.equal(argv[argv.indexOf('--tools')+1],'read,grep,find,ls');
     assert.ok(argv.includes('--no-extensions'));
     assert.ok(argv.includes('--no-skills'));
     assert.ok(!argv.includes('--extension'),'reviewer must not load custom execution or delegation tools');
     assert.equal(argv.includes('--profile'),false);
-    await assert.rejects(tool.execute('override',{agent:'code-reviewer',task:'fixture',thinking:'high'},undefined,undefined,ctx),/Thinking overrides are only valid for the "planner" agent/);
+    await assert.rejects(tool.execute('override',{agent:'code-reviewer',task:'fixture',thinking:'high'},undefined,undefined,ctx),/Model and thinking overrides are not supported/);
   } finally {
     process.env.PATH = oldPath;
     await rm(dir,{recursive:true,force:true});
@@ -355,26 +358,17 @@ test('actual extension loading, allowlists, protocol, usage and failure hook', {
     const registered = ext.tools.get('subagent');
     const tool = registered.definition ?? registered;
     assert.equal(tool.parameters.properties.thinking, undefined, 'thinking is not a generic subagent argument');
-    // Fake registry covering every configured agent/profile model. All are reasoning
-    // models supporting off/minimal/low/medium/high; configured max roles map it explicitly.
-    const thinkMap = {off:'off',minimal:'minimal',low:'low',medium:'medium',high:'high'};
-    const fakeModel = (providerModel, extraMap = {}) => {
-      const [provider, id] = providerModel.split('/');
-      return {provider, id, reasoning:true, contextWindow:272000, thinkingLevelMap:{...thinkMap, ...extraMap}};
-    };
-    const MODELS = {
-      scout: fakeModel('openai-codex/gpt-6.1-terra'),             // scout frontmatter
-      deepseek: fakeModel('opencode-go/deepseek-v4.1-flash', {max:'max'}), // additional fixture model, not an agent assignment
-      museEmber: fakeModel('opencode-go/muse-ember-1.1-free', {max:'max'}), // researcher/scout frontmatter
-      glm: fakeModel('opencode-go/glm-5.3-flash'),                 // additional fixture model, not an agent assignment
-      luna: fakeModel('openai-codex/gpt-5.6-luna', {max:'max'}),   // scoped-model fixture
-      roleLuna: fakeModel('openai-codex/gpt-6-luna', {max:'max'}), // additional fixture model with max support
-      sol: fakeModel('openai-codex/gpt-5.6-sol'),                  // additional fixture model
-      astra: fakeModel('openai-codex/gpt-6-astra'),                // additional fixture model
-      planner: fakeModel('openai-codex/gpt-6.1-sol'),              // planner profiles and both reviewers
-    };
-    const byModel = new Map(Object.values(MODELS).map(m => [`${m.provider}/${m.id}`, m]));
-    const scopedModels = Object.values(MODELS).map(m => ({model:{provider:m.provider, id:m.id}}));
+    const scout = await readRoleFrontmatter('scout');
+    const otherRoles = await Promise.all(['researcher','worker'].map(async name=>[name,await readRoleFrontmatter(name)]));
+    // Planner profiles are a separate contract, not inferred from planner metadata.
+    const plannerModel = 'openai-codex/gpt-6.1-sol';
+    const unrelatedModel = 'fixture/unrelated';
+    const thinkMap = {off:'off',minimal:'minimal',low:'low',medium:'medium',high:'high',max:'max'};
+    const byModel = new Map([scout.model,...otherRoles.map(([,role])=>role.model),plannerModel,unrelatedModel].map(model=>{
+      const [provider, id] = model.split('/');
+      return [model,{provider,id,reasoning:true,contextWindow:272000,thinkingLevelMap:{...thinkMap}}];
+    }));
+    const scopedModels = [...byModel.values()].map(({provider,id})=>({model:{provider,id}}));
     const ctx = {
       cwd:dir,
       sessionManager:SessionManager.inMemory(dir),
@@ -384,36 +378,87 @@ test('actual extension loading, allowlists, protocol, usage and failure hook', {
       ui:{select:async (_title, options)=>options[0], confirm:async()=>true, notify:()=>{}},
     };
     const usage = {input:10,output:2,cacheRead:5,cacheWrite:0,totalTokens:17,cost:{input:.01,output:.02,cacheRead:0,cacheWrite:0,total:.03}};
-    const scoutModel = MODELS.scout;
+    const scoutModel = byModel.get(scout.model);
     const event = (reason,text,extra={})=>({type:'message_end',message:{role:'assistant',provider:scoutModel.provider,model:scoutModel.id,stopReason:reason,content:[{type:'text',text}],usage,...extra}});
     await writeFile(process.env.PI_TEST_FIXTURE,JSON.stringify(event('stop','**Status**: complete\nVerified.'))+'\n');
     const success = await tool.execute('s',{agent:'scout',task:'Locate fixture'},undefined,undefined,ctx);
     assert.equal(success.details.status,'complete');
     assert.equal(success.usage.input,10);
     assert.equal(success.usage.cost.total,.03);
-    assert.equal(success.details.results[0].thinking,'medium');
+    assert.equal(success.details.results[0].thinking,scout.thinking);
     const argv = JSON.parse(await readFile(process.env.PI_TEST_FIXTURE+'.args','utf8'));
-    // Scout frontmatter pins Terra; the fixture must not introduce a fallback.
-    assert.equal(argv[argv.indexOf('--model')+1],'openai-codex/gpt-6.1-terra');
+    assert.equal(argv[argv.indexOf('--model')+1],scout.model);
+    assert.equal(argv[argv.indexOf('--thinking')+1],scout.thinking);
     assert.equal(argv[argv.indexOf('--tools')+1],'read,grep,find,ls');
     assert.ok(!argv.includes('--no-context-files'));
     assert.equal(argv[argv.indexOf('--system-prompt')+1], join(here, 'SYSTEM.md'));
     await rm(process.env.PI_TEST_FIXTURE+'.args',{force:true});
     await assert.rejects(
       tool.execute('s-override',{agent:'scout',task:'Override fixture',thinking:'low'},undefined,undefined,ctx),
-      /Thinking overrides are only valid for the "planner" agent/,
+      /Model and thinking overrides are not supported/,
     );
     assert.equal(existsSync(process.env.PI_TEST_FIXTURE+'.args'),false,'non-planner override must not spawn');
     await mkdir(join(dir,'.pi'),{recursive:true});
     await writeFile(join(dir,'.pi/SYSTEM.md'),'Preserve explicit project policy');
-    for(const role of ['researcher','worker']) {
-      await tool.execute('r',{agent:role,task:'Role fixture'},undefined,undefined,ctx);
+    for(const [name, role] of otherRoles) {
+      await tool.execute('r',{agent:name,task:'Role fixture'},undefined,undefined,ctx);
       const roleArgs=JSON.parse(await readFile(process.env.PI_TEST_FIXTURE+'.args','utf8'));
+      assert.equal(roleArgs[roleArgs.indexOf('--model')+1],role.model);
+      assert.equal(roleArgs[roleArgs.indexOf('--thinking')+1],role.thinking);
       assert.ok(!roleArgs.includes('--system-prompt'), 'Explicit project SYSTEM must not be replaced');
       const allowed=roleArgs[roleArgs.indexOf('--tools')+1].split(',');
       assert.ok(!allowed.includes('subagent'));
-      if(role==='researcher') { assert.deepEqual(allowed,['codex-research','web_fetch']); }
+      if(name==='researcher') { assert.deepEqual(allowed,['codex-research','web_fetch']); }
       else { for(const t of ['safe_bash','ast_grep','web_fetch','grep','write'])assert.ok(allowed.includes(t)); }
+    }
+    // Worker profiles launch the same configured model with exact thinking and no approval UI.
+    assert.deepEqual(tool.parameters.properties.workerProfile.enum,['standard','fast']);
+    assert.equal(tool.parameters.properties.model,undefined);
+    assert.equal(tool.parameters.additionalProperties,false);
+    const worker = otherRoles.find(([name])=>name==='worker')[1];
+    assert.equal(worker.thinking,'medium');
+    const workerModel = byModel.get(worker.model);
+    const workerArgsFile = process.env.PI_TEST_FIXTURE+'.args';
+    const workerCtx = {...ctx,hasUI:false,ui:{select:()=>assert.fail('worker profile opened approval UI')},
+      scopedModels:scopedModels.filter(({model})=>`${model.provider}/${model.id}`!==worker.model)};
+    await writeFile(process.env.PI_TEST_FIXTURE,JSON.stringify(event('stop','**Status**: complete',{
+      provider:workerModel.provider,model:workerModel.id,
+    }))+'\n');
+    for (const [workerProfile, thinking] of [['fast','low'],[undefined,worker.thinking],['standard',worker.thinking]]) {
+      await rm(workerArgsFile,{force:true});
+      const params = {agent:'worker',task:'Fixture: apply a specified doc typo fix and check the diff',
+        ...(workerProfile === undefined ? {} : {workerProfile})};
+      const run = await tool.execute('worker-profile',params,undefined,undefined,workerCtx);
+      assert.equal(run.details.status,'complete');
+      const child = run.details.results[0];
+      assert.equal(child.workerProfile,workerProfile ?? 'standard');
+      assert.equal(child.requestedModel,worker.model);
+      assert.equal(child.model,worker.model);
+      assert.equal(child.thinking,thinking);
+      assert.equal(child.profile,undefined,'worker profiles do not use planner metadata');
+      const args = JSON.parse(await readFile(workerArgsFile,'utf8'));
+      assert.equal(args[args.indexOf('--model')+1],worker.model);
+      assert.equal(args[args.indexOf('--thinking')+1],thinking);
+    }
+    await rm(workerArgsFile,{force:true});
+    const missingWorkerModel = {...workerCtx,modelRegistry:{find:()=>undefined}};
+    const noLowWorker = {...workerCtx,modelRegistry:{find:(p,id)=>{
+      return p===workerModel.provider && id===workerModel.id
+        ? {...workerModel,thinkingLevelMap:{...thinkMap,low:null}} : undefined;
+    }}};
+    const unexpectedApproval = {...ctx,ui:{select:()=>assert.fail('invalid workerProfile opened planner approval')}};
+    for (const [params, failCtx, pattern] of [
+      [{workerProfile:'high'},workerCtx,/Unknown workerProfile/],
+      [{workerProfile:'fast',agent:'scout'},workerCtx,/only valid for the "worker" agent/],
+      [{workerProfile:'standard',agent:'planner',profile:'low'},unexpectedApproval,/only valid for the "worker" agent/],
+      [{profile:'low'},workerCtx,/only valid for the "planner" agent/],
+      [{workerProfile:'fast',thinking:'high'},workerCtx,/overrides are not supported/],
+      [{workerProfile:'fast',model:unrelatedModel},workerCtx,/overrides are not supported/],
+      [{workerProfile:'fast'},noLowWorker,/Unsupported thinking low/],
+      [{workerProfile:'fast'},missingWorkerModel,/Configured model unavailable/],
+    ]) {
+      await assert.rejects(tool.execute('worker-guard',{agent:'worker',task:'Fixture',...params},undefined,undefined,failCtx),pattern);
+      assert.equal(existsSync(workerArgsFile),false,'invalid worker profile must not spawn');
     }
     await writeFile(process.env.PI_TEST_FIXTURE,[event('toolUse','Partial evidence'),event('error','',{errorMessage:'fixture quota'})].map(JSON.stringify).join('\n')+'\n');
     const failed = await tool.execute('f',{agent:'scout',task:'Failure'},undefined,undefined,ctx);
@@ -432,26 +477,26 @@ test('actual extension loading, allowlists, protocol, usage and failure hook', {
     assert.equal(aborted.details.status,'cancelled');
     await assert.rejects(tool.execute('u',{agent:'missing',task:'Invalid'},undefined,undefined,ctx),/Unknown agent/);
     await assert.rejects(tool.execute('u',{agent:'scout',task:'Invalid'},undefined,undefined,{...ctx,modelRegistry:{find:()=>undefined}}),/model unavailable/);
-    globalThis.__pi_subagents.registerAgent({name:'unsupported-tool',description:'fixture',tools:['imaginary'],model:'openai-codex/gpt-5.6-luna',thinking:'low',systemPrompt:'test',filePath:''});
+    globalThis.__pi_subagents.registerAgent({name:'unsupported-tool',description:'fixture',tools:['imaginary'],model:unrelatedModel,thinking:'low',systemPrompt:'test',filePath:''});
     await assert.rejects(tool.execute('u',{agent:'unsupported-tool',task:'Invalid'},undefined,undefined,ctx),/Unavailable tool imaginary/);
     globalThis.__pi_subagents.unregisterAgent('unsupported-tool');
     // ── Planner profiles: exact model/thinking per named profile, no fallback. ──
     await writeFile(process.env.PI_TEST_FIXTURE, JSON.stringify(event('stop','**Status**: complete\nProfile fixture.'))+'\n');
     const profileCases = [
-      ['low','low','openai-codex/gpt-6.1-sol','low'],
-      ['medium','medium','openai-codex/gpt-6.1-sol','medium'],
-      ['high','high','openai-codex/gpt-6.1-sol','high'],
+      ['low','low','low'],
+      ['medium','medium','medium'],
+      ['high','high','high'],
     ];
-    for (const [name, label, expectedModel, expectedThinking] of profileCases) {
+    for (const [name, label, expectedThinking] of profileCases) {
       const run = await tool.execute('pf',{agent:'planner',task:'Profile fixture',profile:name},undefined,undefined,ctx);
       assert.equal(run.details.status,'complete',name);
       const child = run.details.results[0];
       assert.equal(child.profile,name);
       assert.equal(child.profileLabel,label);
-      assert.equal(child.requestedModel,expectedModel);
+      assert.equal(child.requestedModel,plannerModel);
       assert.equal(child.thinking,expectedThinking);
       const profileArgs = JSON.parse(await readFile(process.env.PI_TEST_FIXTURE+'.args','utf8'));
-      assert.equal(profileArgs[profileArgs.indexOf('--model')+1],expectedModel);
+      assert.equal(profileArgs[profileArgs.indexOf('--model')+1],plannerModel);
       assert.equal(profileArgs[profileArgs.indexOf('--thinking')+1],expectedThinking);
     }
     // Omitting profile still requires a real approval and records the selected
@@ -460,7 +505,7 @@ test('actual extension loading, allowlists, protocol, usage and failure hook', {
     assert.equal(withoutProfile.details.status,'complete');
     assert.equal(withoutProfile.details.results[0].profile,'low');
     const defaultArgs = JSON.parse(await readFile(process.env.PI_TEST_FIXTURE+'.args','utf8'));
-    assert.equal(defaultArgs[defaultArgs.indexOf('--model')+1],'openai-codex/gpt-6.1-sol');
+    assert.equal(defaultArgs[defaultArgs.indexOf('--model')+1],plannerModel);
     assert.equal(defaultArgs[defaultArgs.indexOf('--thinking')+1],'low');
     // ── Planner recommendation: the coordinator's level and reason reach the dialog. ──
     let seenTitle = '';
@@ -471,8 +516,8 @@ test('actual extension loading, allowlists, protocol, usage and failure hook', {
     assert.equal(suggested.details.status,'complete');
     assert.match(seenTitle,/^Planner approval — recommended medium: Competing designs and an unresolved trade-off — /);
     assert.match(seenTitle,/Suggestion fixture/);
-    assert.equal(seenOptions[0],'Approve medium (recommended) — openai-codex/gpt-6.1-sol @ medium');
-    assert.ok(seenOptions.includes('Choose low — openai-codex/gpt-6.1-sol @ low'),'other available levels remain selectable');
+    assert.equal(seenOptions[0],`Approve medium (recommended) — ${plannerModel} @ medium`);
+    assert.ok(seenOptions.includes(`Choose low — ${plannerModel} @ low`),'other available levels remain selectable');
     assert.equal(seenOptions.at(-1),'Cancel planner launch');
     assert.equal(suggested.details.results[0].profileReason,suggestedReason);
     // Without a reason the dialog keeps its previous wording and records none.
@@ -518,12 +563,12 @@ test('actual extension loading, allowlists, protocol, usage and failure hook', {
     const approvedRun = tool.execute('pok',{agent:'planner',task:'Pending approval',profile:'medium'},undefined,undefined,{...ctx,ui:{select:approval.select}});
     await approval.opened;
     assert.equal(existsSync(profileArgsFile),false,'no child before manual decision');
-    assert.match(approval.options[0],/openai-codex\/gpt-6.1-sol @ medium/);
+    assert.ok(approval.options[0].includes(`${plannerModel} @ medium`));
     approval.choose(approval.options[0]);
     assert.equal((await approvedRun).details.status,'complete');
     assert.equal(approval.calls,1);
     const approvedArgs = JSON.parse(await readFile(profileArgsFile,'utf8'));
-    assert.equal(approvedArgs[approvedArgs.indexOf('--model')+1],'openai-codex/gpt-6.1-sol');
+    assert.equal(approvedArgs[approvedArgs.indexOf('--model')+1],plannerModel);
     assert.equal(approvedArgs[approvedArgs.indexOf('--thinking')+1],'medium');
 
     await rm(profileArgsFile,{force:true});
@@ -537,24 +582,25 @@ test('actual extension loading, allowlists, protocol, usage and failure hook', {
     // recorded args file is removed first and must stay absent after each reject.
     await rm(profileArgsFile,{force:true});
     const noRegistry = {...ctx, modelRegistry:{find:()=>undefined}};
-    const narrowScope = {...ctx, scopedModels:[{model:{provider:'openai-codex', id:'gpt-5.6-luna'}}]};
+    const narrowScope = {...ctx, scopedModels:[{model:byModel.get(unrelatedModel)}]};
     const noThinking = {...ctx, modelRegistry:{find:(p,id)=>{
       const model=byModel.get(`${p}/${id}`);
-      return model && `${p}/${id}`==='openai-codex/gpt-6.1-sol' ? {...model,thinkingLevelMap:{...model.thinkingLevelMap,high:null}} : model;
+      return `${p}/${id}`===plannerModel ? {...model,thinkingLevelMap:{...model.thinkingLevelMap,high:null}} : model;
     }}};
     const noLowThinking = {...ctx, modelRegistry:{find:(p,id)=>{
       const model=byModel.get(`${p}/${id}`);
-      return model && `${p}/${id}`==='openai-codex/gpt-6.1-sol' ? {...model,thinkingLevelMap:{...model.thinkingLevelMap,low:null}} : model;
+      return `${p}/${id}`===plannerModel ? {...model,thinkingLevelMap:{...model.thinkingLevelMap,low:null}} : model;
     }},ui:{select:()=>assert.fail('unavailable low must not open approval for higher levels')}};
     await assert.rejects(tool.execute('no-low',{agent:'planner',task:'Unavailable low'},undefined,undefined,noLowThinking),/Unsupported thinking low/);
     assert.equal(existsSync(profileArgsFile),false,'unavailable low must not spawn');
+    const unavailablePlanner = new RegExp(`Configured model unavailable: ${RegExp.escape(plannerModel)}`);
     const failFast = [
       [{agent:'scout',task:'x',profile:'low'}, /only valid for the "planner" agent/],
       [{agent:'planner',task:'x',profile:'habitual'}, /Unknown profile/],
-      [{agent:'planner',task:'x',profile:'low'}, /Configured model unavailable: openai-codex\/gpt-6.1-sol/],
+      [{agent:'planner',task:'x',profile:'low'}, unavailablePlanner],
       [{agent:'planner',task:'x',profile:'low'}, /not in this session's scoped models/],
       [{agent:'planner',task:'x',profile:'high'}, /Unsupported thinking high/],
-      [{agent:'planner',task:'x'}, /Configured model unavailable: openai-codex\/gpt-6.1-sol/],
+      [{agent:'planner',task:'x'}, unavailablePlanner],
     ];
     for (const [index, [params, pattern]] of failFast.entries()) {
       const failCtx = index === 2 || index === 5 ? noRegistry : index === 3 ? narrowScope : index === 4 ? noThinking : ctx;

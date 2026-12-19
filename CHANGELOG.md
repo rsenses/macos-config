@@ -14,6 +14,7 @@ All notable changes to this project are documented here using Keep a Changelog a
 - Pi's manual-only `code-reviewer` subagent reviews existing implementations for fidelity, bugs and integration, simplicity, and maintainability using read-only tools; it does not add an automatic development or validation stage.
 - Pi's manual `/sharpen` command turns an imprecise request into the existing task brief without implementing, saving a plan, or launching subagents.
 - Herdr opens an interactive popup shell with `prefix+j` or `cmd+j`, closing when the shell exits.
+- `/efficiency [days]` compares local Pi usage, recorded costs, tool output, worker profiles and failures with the preceding period without sending session data to a model.
 - Silent Pi cache diagnostics record per-run keyed request fingerprints, input-block fingerprints, response request IDs and token usage without saving prompts, tool content or credentials. Each run writes and rotates its own local log; the extension adds no tools, notices, model calls or payload changes.
 - A read-only Pi session usage analyzer reports local role/model token and historical-cost aggregates without exporting conversation or tool content, or modifying Pi's runtime behavior.
 - `dev` accepts repeated `EXTRAS=` commands in a project's `.config/caddy` and manages them through `up`, `down`, `reload`, `status`, and `down-all`. Each command gets an independent log/state file and verified process ownership; startup failures roll back already-started extras, the main server, and Caddy routes, and lifecycle commands stop recorded extras even after the configuration changes.
@@ -25,6 +26,7 @@ All notable changes to this project are documented here using Keep a Changelog a
 - Pi's `ops` distinguishes one-task worker stops from coordinator continuity: authorized, dependency-ready work continues past milestones and isolated blockers without expanding scope or bypassing approval gates.
 - Herdr opens LazyGit with `prefix+shift+g` or `cmd+shift+g`, and Herdr app with `cmd+shift+g`; `prefix+l` and `cmd+l` focus the pane to the right instead.
 - Pi's domain clarification consistently uses the project's established glossary; `CONTEXT.md` remains the default when none exists.
+- Pi now includes both dashboard skills and their references directly, without machine-specific links. TypeScript 7 uses its native language server; older setups retain `typescript-language-server`.
 - Pi worktree summaries preserve Git pathnames, and new backlogs no longer count their instructional placeholder as pending work.
 - Pi's provider-free regressions now verify completed-plan reuse without depending on obsolete system-prompt wording, and the scout fixture and model table match its current configuration.
 - Pi planning and execution briefs now pass task-relevant skill criteria to children running with skills disabled; full-validation guidance uses project-specific commands and distinguishes user-confirmed checks from agent runs.
@@ -41,6 +43,9 @@ All notable changes to this project are documented here using Keep a Changelog a
 
 ### Changed
 
+- Pi offers an explicit `fast` worker profile for mechanical edits alongside the default `standard` profile. Tool output guidance favors filtered evidence, and Cloudflare specialists load through the `cloudflare` skill or explicit commands.
+- Cache diagnostics now expire after 30 days with a best-effort 256 MiB cap, protecting recently active runs. Session history is unaffected.
+- Pi defaults to one worker for nontrivial authorized implementation and targeted checks, while the principal owns architecture, integration and acceptance. The `ops` skill defines when to work directly or use a specialist; approval and validation gates are unchanged.
 - Neovim keeps the cursor centered at the end of files, shows diagnostic counts by severity in the statusline, and uses native Lua callbacks for file finding and the current yank-highlight API.
 - Pi favors direct technical conversation over report templates, separates detailed internal artifacts from concise user-facing explanations, and distinguishes design discussion from requests to plan or implement.
 - Pi's `ops` loads detailed brief and review-findings contracts only when needed, consolidates clarification rules, and leaves the full validation protocol in `/code-review` while preserving its manual-only scope.

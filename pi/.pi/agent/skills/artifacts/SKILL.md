@@ -1,6 +1,7 @@
 ---
 name: artifacts
 description: Build, debug, or review code that uses Cloudflare Artifacts, Git-compatible versioned storage, from Workers, the REST API, or Git clients. Use for the env.ARTIFACTS binding, creating, forking, or importing repositories, repo-scoped tokens, and pushing commits from a Worker.
+disable-model-invocation: true
 ---
 
 # Cloudflare Artifacts

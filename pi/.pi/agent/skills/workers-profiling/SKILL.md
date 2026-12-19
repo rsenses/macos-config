@@ -1,6 +1,7 @@
 ---
 name: workers-profiling
 description: Profile or debug CPU usage and memory allocation in deployed Cloudflare Workers and Durable Objects. Then use this information to optimize your code.
+disable-model-invocation: true
 ---
 
 # Workers profiling

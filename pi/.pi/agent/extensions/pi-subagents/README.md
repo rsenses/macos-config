@@ -4,12 +4,14 @@ Six bounded roles; the principal coordinates and verifies acceptance. `plan-revi
 
 | Agent | Model / thinking | Tools |
 |---|---|---|
-| scout | `opencode-go/muse-ember-1.1-free` / **max** | read, grep, find, ls |
-| researcher | `opencode-go/muse-ember-1.1-free` / **max** | codex-research, web_fetch |
+| scout | `openai-codex/gpt-6-luna` / **medium** | read, grep, find, ls |
+| researcher | `openai-codex/gpt-6.1-terra` / **medium** | codex-research, web_fetch |
 | planner (default) | `openai-codex/gpt-6.1-sol` / **low** | read, grep, find, ls — UI approval required; optional `profile` and `profileReason` (see below) |
-| worker | `opencode-go/deepseek-v4.1-flash` / **max** | read, write, edit, grep, find, ls, safe_bash, ast_grep, web_fetch |
-| plan-reviewer (manual-only) | `openai-codex/gpt-6.1-sol` / **medium** | read, grep, find, ls |
-| code-reviewer (manual-only) | `openai-codex/gpt-6.1-sol` / **medium** | read, grep, find, ls |
+| worker (default `standard`) | `openai-codex/gpt-6.2-sol` / **medium** (`fast`: **low**) | read, write, edit, grep, find, ls, safe_bash, ast_grep, web_fetch |
+| plan-reviewer (manual-only) | `openai-codex/gpt-6.3-astra` / **medium** | read, grep, find, ls |
+| code-reviewer (manual-only) | `openai-codex/gpt-6.3-astra` / **medium** | read, grep, find, ls |
+
+Non-planner defaults come from the [role frontmatter](agents/). The planner's effective model and thinking come from `PLANNER_PROFILES` in [`index.ts`](index.ts), not its frontmatter.
 
 ### Planner profiles
 
@@ -23,7 +25,7 @@ The `subagent` tool accepts an optional `profile` argument for the planner only.
 
 Profile rules:
 
-- Profiles are planner-only; passing one to any other agent fails before spawn. The old names `habitual`, `diseno`, and `delicado` are no longer accepted.
+- `profile` is planner-only; passing it to any other agent fails before spawn. The old names `habitual`, `diseno`, and `delicado` are no longer accepted.
 - Omission selects `low`. Use `medium` only for material dependencies, competing designs, or unresolved trade-offs; use `high` only for substantial architectural uncertainty or high-impact risk where medium is inadequate. The coordinator must state a concrete reason for escalation; length or file count alone is insufficient. An unavailable low selection blocks launch instead of proposing a higher level.
 - Unknown profile names fail with the available list.
 - The exact model must exist in the model registry and, when the session has non-empty scoped models (`enabledModels`), must be inside that scope; an empty scope accepts any registry model. An out-of-scope or unsupported selection fails with a clear error — never a fallback.
@@ -33,7 +35,14 @@ Profile rules:
 - The selected profile name/label, the granted `profileReason`, and the exact effective model/thinking are recorded in the result details and progress UI so approval and recovery show what was requested and what launched.
 - `openai-codex/gpt-6.1-sol` is already included in `pi/.pi/agent/settings.json` `enabledModels`; this migration does not change settings or the principal's model/thinking.
 
-**Principal settings remain unchanged.** Normally use no child or one child; at most two genuinely independent tasks. File count alone is not a reason to delegate. Planner is optional. Children cannot delegate; missing substantial evidence is returned to the principal as a blocker.
+### Worker profiles
+
+- Omit `workerProfile` or set `"workerProfile": "standard"` to use the worker's frontmatter model and thinking. Use this for work that needs discovery, judgment, or carries material risk.
+- Set `"workerProfile": "fast"` only for an already-authorized, well-specified, low-risk mechanical edit with a targeted check. It uses the same model, tools, and worker contract, with `low` thinking.
+
+`workerProfile` is worker-only. Unknown profiles, a missing configured model, or unsupported thinking fail before launch; there is no fallback. The selected profile is recorded in the result. Worker profiles do not alter planner approval or authorize implementation.
+
+**Delegation policy.** Default to one worker for nontrivial authorized implementation and its targeted checks; the principal owns scope, decisions, contracts, integration and acceptance. See the `ops` skill (`~/.agents/skills/ops/SKILL.md`) for role routing, exceptions and gates. Principal settings remain unchanged.
 
 **Plan format.** The shared `~/.agents/skills/ops/references/plan-memory.md` contract defines the canonical `## TL;DR`, `## Current Step` (Current/Next/Blockers) and top-level Tn Tasks format. The Markdown plan is the sole source of progress: the coordinator reads it explicitly at start/resume and updates it only after accepting verified work; planner only proposes, and workers receive bounded task briefs rather than managing the full plan. No lifecycle hook synchronizes plan contents into the conversation. `select_session_plan` and `newPlan=true` confirm in their tool UI before changing selection; cancellation preserves existing state and selecting a plan does not approve implementation. The selection belongs to the full active branch, surviving compaction; legacy filename recovery is limited to sessions with no selection records anywhere.
 
@@ -50,7 +59,7 @@ Scout/planner deliberately lack shell, edit and mutating AST tools. Worker has l
 }
 ```
 
-`agent` and `task` are required. `cwd` is optional. Each non-planner agent always uses the model and thinking level configured in its agent definition; per-invocation thinking overrides are rejected before spawn. `profile` and `profileReason` are optional and planner-only (see above), and are the supported way to choose the planner's exact model/thinking pair and to justify that choice in the approval dialog. No automatic provider fallback or paid subscription activation occurs. A planner call without an explicit profile is still an approval-gated call; omission never auto-approves or bypasses model validation.
+`agent` and `task` are required. `cwd` is optional. Use `workerProfile` only for the worker and `profile`/`profileReason` only for the planner (see above). Direct model and thinking overrides are rejected. No automatic provider fallback or paid subscription activation occurs. A planner call without an explicit profile is still an approval-gated call; omission never auto-approves or bypasses model validation.
 
 ### Manual implementation review
 
@@ -118,4 +127,4 @@ PI_SDK_ROOT=/absolute/path/to/pi-coding-agent \
   node --test pi/.pi/agent/extensions/pi-subagents/integration.test.mjs
 ```
 
-The integration test loads the installed Pi SDK and actual tools, runs a fixture Pi subprocess, verifies error propagation/usage/allowlists and tests bounded web recovery. Memory regressions use temporary SessionManagers to verify explicit reads after Markdown edits, session/branch selection across reopening and compaction, fail-closed missing selections, and UI/event effects without automatic plan messages. Pending dialogs resolve only on an explicit fixture decision or the installed opts.signal cancellation contract; no child/file/pointer may be created while approval waits. It never calls a model or external website. Node 24 and the installed pinned extension dependencies are expected.
+The integration test loads the installed Pi SDK and actual tools. It runs a fixture Pi subprocess to verify worker profile launch arguments, rejection guards, error propagation, usage, and allowlists. It also tests bounded web recovery. Memory regressions use temporary SessionManagers to verify explicit reads after Markdown edits, session/branch selection across reopening and compaction, fail-closed missing selections, and UI/event effects without automatic plan messages. Pending dialogs resolve only on an explicit fixture decision or the installed opts.signal cancellation contract; no child/file/pointer may be created while approval waits. It never calls a model or external website. Node 24 and the installed pinned extension dependencies are expected.

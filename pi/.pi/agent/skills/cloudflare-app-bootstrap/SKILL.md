@@ -1,6 +1,7 @@
 ---
 name: cloudflare-app-bootstrap
 description: Get a Cloudflare Workers app to a working local request by connecting its bindings, secrets, and initial data, then verifying real application behavior. Use for app setup or onboarding after the project exists; use frameworks-on-cloudflare or cf-cli to create or configure the project, and wrangler or cf-cli for isolated commands.
+disable-model-invocation: true
 ---
 
 # Cloudflare App Bootstrap

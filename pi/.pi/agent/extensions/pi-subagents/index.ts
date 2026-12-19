@@ -128,6 +128,7 @@ interface AgentResult {
   profileLabel?: string;
   /** Coordinator's justification for the suggested profile, as shown in the approval dialog. */
   profileReason?: string;
+  workerProfile?: WorkerProfile;
   thinking?: string;
   totalDurationMs?: number;
   queueDurationMs?: number;
@@ -238,6 +239,9 @@ const CUSTOM_TOOL_EXTENSIONS: Record<string, string> = {
   // PI_SUBAGENT_ALLOWED is set) only registers the allowlisted agents.
   subagent: path.join(EXT_DIR, "index.ts"),
 };
+
+const WORKER_PROFILES = ["standard", "fast"] as const;
+type WorkerProfile = (typeof WORKER_PROFILES)[number];
 
 // ── Planner Profiles ──────────────────────────────────────────────────
 
@@ -1089,7 +1093,8 @@ function renderAgentProgress(
           : theme.fg("error", "✗");
   const stats = `${prog.toolCount} tools · ${formatDuration(prog.durationMs)}`;
   const modelStr = r.model ? theme.fg("dim", ` (${r.model})`) : "";
-  const profileStr = r.profile ? theme.fg("dim", ` [${r.profileLabel || r.profile}]`) : "";
+  const profileLabel = r.profileLabel || r.profile || r.workerProfile;
+  const profileStr = profileLabel ? theme.fg("dim", ` [${profileLabel}]`) : "";
   addLine(
     `${icon} ${theme.fg("toolTitle", theme.bold(r.agent))}${modelStr}${profileStr} — ${theme.fg("dim", stats)}`,
   );
@@ -1220,7 +1225,7 @@ export default function (pi: ExtensionAPI) {
     promptSnippet: "Run subagents for delegated tasks",
     promptGuidelines: [
       "Parallel tool calls are your primary parallelism mechanism — put multiple independent read/fetch calls in one function_calls block. Don't use subagents to parallelize simple I/O.",
-      "Delegate only when isolation or independent work outweighs handoff and verification. Normally 0–1 subagents, up to 2 disjoint tasks. The planner is optional outside a planning workflow and mandatory inside `/plan`. Never rediscover known evidence.",
+      "Default to one worker for nontrivial authorized implementation and its targeted checks. Handle trivial work locally, or work cheaper than the handoff. The principal owns scope, decisions, contracts, integration and acceptance. Follow `ops` for delegation and gates.",
       "For multiple independent subagent tasks, emit multiple `subagent` tool calls in the same turn — they run in parallel automatically.",
       "Subagents have NO context from the current conversation — include ALL necessary context in the task description",
     ],
@@ -1241,10 +1246,17 @@ export default function (pi: ExtensionAPI) {
             "Planner-only. The concrete reason for the suggested profile (for example the dependencies, competing designs or risk that justify it). It is shown in the approval dialog as the coordinator's recommendation; the user can still choose another level or cancel",
         }),
       ),
+      workerProfile: Type.Optional(
+        Type.Unsafe<WorkerProfile>({
+          type: "string",
+          enum: [...WORKER_PROFILES],
+          description: "Worker only. Omit or choose standard for the configured model and thinking. Choose fast (same model, low thinking) only for well-specified, low-risk mechanical edits with a targeted check; use standard if judgment or discovery is needed.",
+        }),
+      ),
       cwd: Type.Optional(
         Type.String({ description: "Working directory for the agent process" }),
       ),
-    }),
+    }, { additionalProperties: false }),
 
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       const cwd = ctx.cwd;
@@ -1265,15 +1277,21 @@ export default function (pi: ExtensionAPI) {
 
       const invocationStart = Date.now();
 
+      if ("model" in params || "thinking" in params) {
+        throw new Error("Model and thinking overrides are not supported; use the role's configured selection or a named profile");
+      }
+      const requestedWorkerProfile = params.workerProfile;
+      if (requestedWorkerProfile !== undefined && params.agent !== "worker") {
+        throw new Error('workerProfile is only valid for the "worker" agent');
+      }
+      if (requestedWorkerProfile !== undefined && !WORKER_PROFILES.includes(requestedWorkerProfile)) {
+        throw new Error(`Unknown workerProfile. Available worker profiles: ${WORKER_PROFILES.join(", ")}`);
+      }
+      const workerProfile = params.agent === "worker" ? requestedWorkerProfile ?? "standard" : undefined;
+
       // Every planner invocation is approved in the host UI immediately before
       // semaphore/spawn. Omitted profiles default to low and remain approval gated.
       const requestedProfile = params.profile;
-      const requestedThinking = (params as { thinking?: unknown }).thinking;
-      if (requestedThinking !== undefined && params.agent !== PLANNER_PROFILE_AGENT) {
-        throw new Error(
-          `Thinking overrides are only valid for the "${PLANNER_PROFILE_AGENT}" agent; use its configured profile for other agents`,
-        );
-      }
       if (requestedProfile !== undefined && params.agent !== PLANNER_PROFILE_AGENT) {
         throw new Error(
           `Profile "${requestedProfile}" is only valid for the "${PLANNER_PROFILE_AGENT}" agent, not "${params.agent}"`,
@@ -1314,6 +1332,7 @@ export default function (pi: ExtensionAPI) {
         profile = approval.candidate.profile;
         approvedReason = typeof requestedReason === "string" ? requestedReason : undefined;
       } else {
+        if (workerProfile === "fast") agent.thinking = "low";
         const parts = modelParts(agent.model);
         selectedModel = ctx.modelRegistry.find(parts.provider, parts.id);
         if (!selectedModel) throw new Error(`Configured model unavailable: ${agent.model}; no implicit fallback`);
@@ -1331,6 +1350,7 @@ export default function (pi: ExtensionAPI) {
         requestedModel: agent.model,
         ...(profile ? { profile: profileName, profileLabel: profile.label } : {}),
         ...(approvedReason ? { profileReason: approvedReason } : {}),
+        ...(workerProfile ? { workerProfile, thinking: agent.thinking } : {}),
         model: agent.model,
         contextWindow,
         usage: emptyUsage(),
@@ -1388,6 +1408,7 @@ export default function (pi: ExtensionAPI) {
 
       result.contextWindow = contextWindow;
       result.thinking = agent.thinking;
+      if (workerProfile) result.workerProfile = workerProfile;
       if (profile) {
         result.profile = profileName;
         result.profileLabel = profile.label;

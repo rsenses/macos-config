@@ -1,6 +1,7 @@
 ---
 name: k2
 description: Build and troubleshoot Cloudflare K2 or K2 Streams durable logs. Use for stream setup, producing from Workers or HTTP, configuring retention and inputs, and consuming through subscriptions.
+disable-model-invocation: true
 ---
 
 # Cloudflare K2

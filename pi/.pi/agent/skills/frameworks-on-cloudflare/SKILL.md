@@ -1,6 +1,7 @@
 ---
 name: frameworks-on-cloudflare
 description: Build, migrate, and deploy web-framework applications on Cloudflare Workers. Use when a framework project such as Astro, SvelteKit, React Router, TanStack Start, Nuxt, Hono, or a React or Vue SPA targets Cloudflare, or when a framework repository contains Workers deployment configuration.
+disable-model-invocation: true
 ---
 
 # Build with frameworks on Cloudflare

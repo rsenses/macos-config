@@ -6,8 +6,8 @@
       "externalPatterns": ["**/vendor/**"]
     },
     "typescript": {
-      "command": "typescript-language-server",
-      "args": ["--stdio"],
+      "command": "/bin/sh",
+      "args": ["-c", "case $(tsc --version 2>/dev/null) in 'Version 7.'*) exec tsc --lsp --stdio ;; *) exec typescript-language-server --stdio ;; esac"],
       "extension": ["ts", "tsx", "js", "jsx"],
       "externalPatterns": ["**/node_modules/**"]
     }
